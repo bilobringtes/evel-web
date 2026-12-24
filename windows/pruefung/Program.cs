@@ -40,24 +40,29 @@ switch (args[0])
     case "proxy":
     {
         var proxy = new OeffentlicherProxy();
-        async Task<string> Frage(string zeile, bool mitKennwort)
+        async Task<string> Frage(string zeile)
         {
             using var c = new TcpClient();
             await c.ConnectAsync(IPAddress.Loopback, proxy.Port);
-            var kopf = mitKennwort ? "Proxy-Authorization: Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{OeffentlicherProxy.Name}:{proxy.Kennwort}")) + "\r\n" : "";
-            await c.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"{zeile} HTTP/1.1\r\n{kopf}\r\n"));
+            await c.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"{zeile} HTTP/1.1\r\n\r\n"));
             var b = new byte[200]; var n = await c.GetStream().ReadAsync(b);
             return Encoding.ASCII.GetString(b, 0, n).Split("\r\n")[0];
         }
-        foreach (var (zeile, kennwort, erwartet) in new[] { ("CONNECT example.com:443", false, "407"), ("CONNECT example.com:443", true, "200"), ("CONNECT 127.0.0.1:443", true, "403"), ("CONNECT localhost:443", true, "403"),
-            ("CONNECT [::1]:443", true, "403"), ("CONNECT 192.168.178.1:443", true, "403"), ("CONNECT 169.254.169.254:443", true, "403"), ("CONNECT 0177.0.0.1:443", true, "403"), ("CONNECT 2130706433:443", true, "403"),
-            ("CONNECT example.com:80", true, "403"), ("GET http://example.com/", true, "403"), ("CONNECT gibt-es-nicht.invalid:443", true, "502") })
+        foreach (var (zeile, erwartet) in new[] { ("CONNECT example.com:443", "200"), ("CONNECT 127.0.0.1:443", "403"), ("CONNECT localhost:443", "403"),
+            ("CONNECT [::1]:443", "403"), ("CONNECT 192.168.178.1:443", "403"), ("CONNECT 169.254.169.254:443", "403"), ("CONNECT 0177.0.0.1:443", "403"), ("CONNECT 2130706433:443", "403"),
+            ("CONNECT example.com:80", "403"), ("GET http://example.com/", "403"), ("CONNECT gibt-es-nicht.invalid:443", "502") })
         {
-            var a = await Frage(zeile, kennwort);
-            Pruefe(a.Contains($" {erwartet} "), $"{zeile} (Kennwort {kennwort}) -> {a}");
+            var a = await Frage(zeile);
+            Pruefe(a.Contains($" {erwartet} "), $"{zeile} -> {a}");
         }
         return fehler;
     }
+
+    case "proxy-warten":
+        // Ein fremdes Programm soll jetzt versuchen, den Proxy zu benutzen.
+        Console.WriteLine(new OeffentlicherProxy().Port);
+        await Task.Delay(12_000);
+        return 0;
 
     case "datei":
     {

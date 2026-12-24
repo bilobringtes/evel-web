@@ -73,12 +73,7 @@ static class Browser
             seite.ProcessFailed += (_, _) => geladen.TrySetException(new SeitenFehler("Die Seite ist abgestürzt."));
             if (!OhneSchutz)
             {
-                seite.BasicAuthenticationRequested += (_, a) =>
-                {
-                    // Nur der eigene Proxy kennt den Bereich. Webseiten bekommen nie ein Kennwort.
-                    if (a.Challenge.Contains(proxy.Bereich, StringComparison.Ordinal)) (a.Response.UserName, a.Response.Password) = (OeffentlicherProxy.Name, proxy.Kennwort);
-                    else a.Cancel = true;
-                };
+                seite.BasicAuthenticationRequested += (_, a) => a.Cancel = true;
                 seite.NavigationStarting += (_, a) =>
                 {
                     if (Uri.TryCreate(a.Uri, UriKind.Absolute, out var ziel) && ziel.Scheme == "https") return;

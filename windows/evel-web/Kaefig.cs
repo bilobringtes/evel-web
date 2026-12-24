@@ -88,7 +88,8 @@ static class Kaefig
         var sidBytes = new byte[sid.BinaryLength];
         sid.GetBinaryForm(sidBytes, 0);
         // Nur das Nötigste: In der Umgebung anderer Programme stehen oft Schlüssel.
-        var umgebung = string.Join('\0', new[] { "DOTNET_EnableDiagnostics=0", $"SystemRoot={Environment.GetEnvironmentVariable("SystemRoot")}", $"windir={Environment.GetEnvironmentVariable("windir")}" }) + "\0\0";
+        // LOCALAPPDATA, TEMP und TMP verlangt Windows; es biegt sie auf den leeren Ordner des Käfigs um.
+        var umgebung = "DOTNET_EnableDiagnostics=0\0" + string.Concat(new[] { "LOCALAPPDATA", "SystemRoot", "TEMP", "TMP", "windir" }.Select(n => $"{n}={Environment.GetEnvironmentVariable(n)}\0")) + "\0";
         nuint groesse = 0;
         InitializeProcThreadAttributeList(0, 5, 0, &groesse);
         var liste = (nint)NativeMemory.Alloc(groesse);

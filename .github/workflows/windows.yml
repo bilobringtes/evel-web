@@ -36,7 +36,10 @@ jobs:
         run: aus/pruefung/pruefung.exe adressen
       - name: Proxy
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
-        run: aus/pruefung/pruefung.exe proxy
+        run: |
+          aus/pruefung/pruefung.exe proxy
+          aus/pruefung/pruefung.exe proxy-warten > port.txt & sleep 4
+          if curl -s -m 5 -o /dev/null -x "http://127.0.0.1:$(tr -d '\r\n' < port.txt)" https://example.com; then echo "FEHLER fremdes Programm kam durch"; exit 1; else echo "gut    fremdes Programm abgewiesen, Port $(cat port.txt)"; fi
       - name: Käfig angreifen
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: aus/pruefung/pruefung.exe kaefig
