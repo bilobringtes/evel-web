@@ -109,7 +109,7 @@ jobs:
           for k in *.kopf; do cat "$k"; wc -c < "${k%.kopf}.text"; head -c 160 "${k%.kopf}.text"; echo; done
           for u in https://127.0.0.1/ https://localhost/ https://0177.0.0.1/ https://192.168.178.1/; do if aus/evel-web/evel-web.exe "$u"; then echo "FEHLER $u"; exit 1; fi; done
           # Ohne nutzbaren Zwischenordner muss eine Meldung kommen. Früher wartete das Programm für immer.
-          c=0; timeout 20 env TEMP='C:\gibt-es-nicht' TMP='C:\gibt-es-nicht' aus/evel-web/evel-web.exe https://example.com || c=$?; echo "ohne Zwischenordner: Ende mit $c"; [ $c != 0 ] && [ $c != 124 ]
+          c=0; timeout 20 env TEMP='C:\Windows\win.ini\x' TMP='C:\Windows\win.ini\x' aus/evel-web/evel-web.exe https://example.com || c=$?; echo "ohne Zwischenordner: Ende mit $c"; [ $c != 0 ] && [ $c != 124 ]
       - name: Gegenprobe ohne Schutz
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: python windows/pruefung/wege.py aus/pruefung/pruefung.exe html-frei 99

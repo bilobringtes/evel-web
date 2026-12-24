@@ -20,3 +20,4 @@ try
     return 0;
 }
 catch (SeitenFehler e) { Console.Error.WriteLine(e.Message); return 1; }
+catch (Exception e) { Console.Error.WriteLine($"Der Browser ließ sich nicht starten ({e.GetType().Name}: {e.Message})"); return 1; }
