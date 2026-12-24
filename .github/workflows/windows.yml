@@ -26,30 +26,31 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Bauen
+        id: bau
         run: |
           dotnet publish windows/evel-web -c Release -r ${{ matrix.rid }} --self-contained -o aus/evel-web --nologo -v q
           dotnet publish windows/pruefung -c Release -r ${{ matrix.rid }} --self-contained -o aus/pruefung --nologo -v q
           du -sh aus/evel-web
       - name: Adressen
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: aus/pruefung/pruefung.exe adressen
       - name: Proxy
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: aus/pruefung/pruefung.exe proxy
       - name: Käfig angreifen
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: aus/pruefung/pruefung.exe kaefig
       - name: Dateien im Käfig lesen
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: aus/pruefung/pruefung.exe datei
       - name: Seiten lesen
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: |
           for u in https://example.com https://de.wikipedia.org/wiki/Tee https://quotes.toscrape.com/js/; do echo "== $u"; aus/evel-web/evel-web.exe "$u" | head -c 400; echo; done
           for u in https://127.0.0.1/ https://localhost/ https://0177.0.0.1/ https://192.168.178.1/; do aus/evel-web/evel-web.exe "$u" && exit 1 || echo "gesperrt: $u"; done
       - name: Gegenprobe ohne Schutz
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: python windows/pruefung/wege.py aus/pruefung/pruefung.exe html-frei 99
       - name: Wege ins eigene Netz mit Schutz
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: python windows/pruefung/wege.py aus/pruefung/pruefung.exe html 0

@@ -9,7 +9,7 @@ namespace EvelWeb;
 
 /// <summary>Startet dieses Programm noch einmal in einem AppContainer ohne jedes Recht: kein Netz, keine Dateien des Nutzers, keine weiteren Programme.
 /// Fremde Dateien werden nur dort geöffnet. Lässt sich der Käfig nicht einrichten, wird die Datei gar nicht geöffnet.</summary>
-static unsafe class Kaefig
+static class Kaefig
 {
     const string Kennung = "EvelWeb.Dateileser";
     const int HoechstensAntwort = 20_000_000;
@@ -61,7 +61,7 @@ static unsafe class Kaefig
         info.SetAccessControl(rechte);
     }
 
-    static SafeFileHandle Gruppe()
+    static unsafe SafeFileHandle Gruppe()
     {
         var job = CreateJobObjectW(0, null);
         if (job.IsInvalid) throw new Win32Exception();
@@ -83,7 +83,7 @@ static unsafe class Kaefig
         if (!SetHandleInformation(kindErbtLesen ? lesen : schreiben, 1, 1)) throw new Win32Exception();
     }
 
-    static SafeProcessHandle Starte(string programm, string argumente, SecurityIdentifier sid, SafeFileHandle gruppe, SafeFileHandle ein, SafeFileHandle aus)
+    static unsafe SafeProcessHandle Starte(string programm, string argumente, SecurityIdentifier sid, SafeFileHandle gruppe, SafeFileHandle ein, SafeFileHandle aus)
     {
         var sidBytes = new byte[sid.BinaryLength];
         sid.GetBinaryForm(sidBytes, 0);
@@ -126,7 +126,7 @@ static unsafe class Kaefig
         finally { DeleteProcThreadAttributeList(liste); NativeMemory.Free((void*)liste); }
     }
 
-    static void Setze(nint liste, nuint art, void* wert, nuint groesse)
+    static unsafe void Setze(nint liste, nuint art, void* wert, nuint groesse)
     {
         if (!UpdateProcThreadAttribute(liste, 0, art, wert, groesse, 0, 0)) throw new Win32Exception();
     }
@@ -155,14 +155,14 @@ static unsafe class Kaefig
     [DllImport("userenv.dll", CharSet = CharSet.Unicode)] static extern int DeriveAppContainerSidFromAppContainerName(string name, out nint sid);
     [DllImport("advapi32.dll")] static extern nint FreeSid(nint sid);
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern SafeFileHandle CreateJobObjectW(nint a, string? name);
-    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(SafeFileHandle job, int art, void* wert, uint groesse);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern unsafe bool SetInformationJobObject(SafeFileHandle job, int art, void* wert, uint groesse);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateJobObject(SafeFileHandle job, uint code);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool CreatePipe(out SafeFileHandle lesen, out SafeFileHandle schreiben, nint rechte, uint groesse);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetHandleInformation(SafeFileHandle griff, uint maske, uint wert);
-    [DllImport("kernel32.dll", SetLastError = true)] static extern bool InitializeProcThreadAttributeList(nint liste, int anzahl, uint flags, nuint* groesse);
-    [DllImport("kernel32.dll", SetLastError = true)] static extern bool UpdateProcThreadAttribute(nint liste, uint flags, nuint art, void* wert, nuint groesse, nint a, nint b);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern unsafe bool InitializeProcThreadAttributeList(nint liste, int anzahl, uint flags, nuint* groesse);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern unsafe bool UpdateProcThreadAttribute(nint liste, uint flags, nuint art, void* wert, nuint groesse, nint a, nint b);
     [DllImport("kernel32.dll")] static extern void DeleteProcThreadAttributeList(nint liste);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool CloseHandle(nint griff);
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    static extern bool CreateProcessW(string programm, StringBuilder zeile, nint a, nint b, bool erben, uint flags, void* umgebung, string ordner, STARTUPINFOEX* start, PROCESS_INFORMATION* p);
+    static extern unsafe bool CreateProcessW(string programm, StringBuilder zeile, nint a, nint b, bool erben, uint flags, void* umgebung, string ordner, STARTUPINFOEX* start, PROCESS_INFORMATION* p);
 }

@@ -7,6 +7,8 @@
     <RootNamespace>EvelWeb</RootNamespace>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- WebView2 bringt auch Teile für WPF mit, die hier niemand benutzt. -->
+    <NoWarn>$(NoWarn);MSB3277</NoWarn>
     <UseWindowsForms>true</UseWindowsForms>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <InvariantGlobalization>true</InvariantGlobalization>
