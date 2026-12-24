@@ -25,7 +25,12 @@ static class Browser
         var faden = new Thread(() =>
         {
             SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-            _ = Laufe(adresse, html, fertig).ContinueWith(_ => Application.ExitThread(), TaskScheduler.FromCurrentSynchronizationContext());
+            _ = Laufe(adresse, html, fertig).ContinueWith(t =>
+            {
+                // Scheitert schon der Anfang (kein Platz, kein Zwischenordner), wartete der Aufrufer sonst für immer.
+                if (t.Exception is { } x) fertig.TrySetException(x.InnerExceptions);
+                Application.ExitThread();
+            }, TaskScheduler.FromCurrentSynchronizationContext());
             Application.Run();
         });
         faden.SetApartmentState(ApartmentState.STA);
@@ -54,11 +59,11 @@ static class Browser
                 "--disable-background-networking", "--disable-component-update", "--disable-domain-reliability", "--disable-sync", "--mute-audio", "--no-first-run",
             ];
             Environment.SetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", null);
-            var umgebung = await CoreWebView2Environment.CreateAsync(null, ordner, new CoreWebView2EnvironmentOptions(OhneSchutz ? "" : string.Join(' ', schalter)));
+            var umgebung = await CoreWebView2Environment.CreateAsync(null, ordner, new CoreWebView2EnvironmentOptions(OhneSchutz ? "" : string.Join(' ', schalter))).WaitAsync(TimeSpan.FromSeconds(30));
             var wahl = umgebung.CreateCoreWebView2ControllerOptions();
             wahl.IsInPrivateModeEnabled = true;
             // -3 heißt: ein Fenster, das nie zu sehen ist (HWND_MESSAGE).
-            fenster = await umgebung.CreateCoreWebView2ControllerAsync(new IntPtr(-3), wahl);
+            fenster = await umgebung.CreateCoreWebView2ControllerAsync(new IntPtr(-3), wahl).WaitAsync(TimeSpan.FromSeconds(30));
             fenster.Bounds = new System.Drawing.Rectangle(0, 0, 1280, 2000);
             var seite = fenster.CoreWebView2;
             prozess = seite.BrowserProcessId;
