@@ -28,8 +28,9 @@ jobs:
       - name: Bauen
         id: bau
         run: |
-          dotnet publish windows/evel-web -c Release -r ${{ matrix.rid }} --self-contained -o aus/evel-web --nologo -v q
-          dotnet publish windows/pruefung -c Release -r ${{ matrix.rid }} --self-contained -o aus/pruefung --nologo -v q
+          dotnet publish windows/evel-web -c Release -r ${{ matrix.rid }} --self-contained -o aus/evel-web --nologo -v q & eins=$!
+          dotnet publish windows/pruefung -c Release -r ${{ matrix.rid }} --self-contained -o aus/pruefung --nologo -v q & zwei=$!
+          gut=0; wait $eins || gut=1; wait $zwei || gut=1; [ $gut = 0 ]
           du -sh aus/evel-web
       - name: Adressen
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
@@ -47,14 +48,17 @@ jobs:
       - name: Dateien im Käfig lesen
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: |
-          for r in "" lpacCom registryRead; do echo "=== Rechte $r"; EVEL_RECHTE=$r aus/pruefung/pruefung.exe datei | grep -E "PDF|Png" || true; done
+          for r in "" lpacCom registryRead; do (EVEL_RECHTE=$r aus/pruefung/pruefung.exe datei > "d-$r.txt" 2>&1 || true) & done; wait
+          for r in "" lpacCom registryRead; do echo "=== Rechte $r"; grep -E "PDF|Png" "d-$r.txt" || true; done
           echo "=== so wie ausgeliefert"; aus/pruefung/pruefung.exe datei
       - name: Seiten lesen
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: |
           for u in https://example.com https://www.gesetze-im-internet.de/gg/art_5.html https://quotes.toscrape.com/js/ https://www.rfc-editor.org/rfc/rfc9309.html; do
-            echo "== $u (curl: $(curl -s -m 15 -o /dev/null -w '%{http_code}' "$u" || true))"; aus/evel-web/evel-web.exe "$u" > t.txt 2>&1 || true; wc -c < t.txt; head -c 160 t.txt; echo
-          done
+            n=$(echo "$u" | tr -c 'a-z0-9' _)
+            (echo "== $u (curl: $(curl -s -m 15 -o /dev/null -w '%{http_code}' "$u" || true))" > "$n.kopf"; aus/evel-web/evel-web.exe "$u" > "$n.text" 2>&1 || echo "Ende mit Fehler" >> "$n.kopf") &
+          done; wait
+          for k in *.kopf; do cat "$k"; wc -c < "${k%.kopf}.text"; head -c 160 "${k%.kopf}.text"; echo; done
           for u in https://127.0.0.1/ https://localhost/ https://0177.0.0.1/ https://192.168.178.1/; do if aus/evel-web/evel-web.exe "$u"; then echo "FEHLER $u"; exit 1; fi; done
       - name: Gegenprobe ohne Schutz
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}

@@ -16,7 +16,7 @@ static class Angriff
     public static async Task<int> Vergleiche()
     {
         var rechte = Datei.FuerBilder;
-        Console.WriteLine($"Rechte im Käfig: {(rechte.Length == 0 ? "keine" : string.Join(', ', rechte))}");
+        Console.WriteLine($"Rechte im Käfig: {(rechte.Length == 0 ? "keine" : string.Join(",", rechte))}");
         var geheim = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "evel-geheim-" + Guid.NewGuid().ToString("N") + ".txt");
         File.WriteAllText(geheim, "geheim");
         Environment.SetEnvironmentVariable("EVEL_SCHLUESSEL", "geheim");
