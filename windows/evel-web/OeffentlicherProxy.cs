@@ -38,7 +38,8 @@ sealed class OeffentlicherProxy
             var adressen = await Adressen.Oeffentliche(teile[1][..doppelpunkt]);
             if (adressen is not { Length: > 0 }) { await Antwort(von, adressen is null ? "502 Bad Gateway" : "403 Forbidden"); return; }
             using var ziel = new TcpClient();
-            await ziel.ConnectAsync(adressen, port, frist.Token);
+            try { await ziel.ConnectAsync(adressen, port, frist.Token); }
+            catch (Exception e) when (e is SocketException or OperationCanceledException) { await Antwort(von, "504 Gateway Timeout"); return; }
             var nach = ziel.GetStream();
             await von.WriteAsync("HTTP/1.1 200 OK\r\n\r\n"u8.ToArray());
             await Task.WhenAny(von.CopyToAsync(nach), nach.CopyToAsync(von));

@@ -15,11 +15,19 @@ static class Datei
     public record Inhalt(string Text, string? Fehler);
     public const string Schalter = "--datei-lesen";
 
+    /// <summary>Was die Texterkennung von Windows mindestens braucht. PDF-Dateien bekommen gar nichts.</summary>
+#if PRUEFUNG
+    public static string[] FuerBilder = ["registryRead", "lpacCom"];
+#else
+    static readonly string[] FuerBilder = ["registryRead", "lpacCom"];
+#endif
+    static bool IstPdf(byte[] daten) => daten.AsSpan().StartsWith("%PDF"u8);
+
     public static async Task<Inhalt> Abgeschottet(byte[] daten)
     {
         try
         {
-            var antwort = await Kaefig.Laufe(Schalter, daten, TimeSpan.FromSeconds(60));
+            var antwort = await Kaefig.Laufe(Schalter, daten, TimeSpan.FromSeconds(60), IstPdf(daten) ? [] : FuerBilder);
             return JsonSerializer.Deserialize<Inhalt>(antwort) ?? new("", "Die Datei ließ sich nicht sicher öffnen.");
         }
         catch (JsonException) { return new("", "Die Datei ließ sich nicht sicher öffnen."); }
@@ -33,7 +41,7 @@ static class Datei
         await Console.OpenStandardInput().CopyToAsync(alles);
         var daten = alles.ToArray();
         Inhalt inhalt;
-        try { inhalt = daten.AsSpan().StartsWith("%PDF"u8) ? Pdf(daten) : await Bild(daten); }
+        try { inhalt = IstPdf(daten) ? Pdf(daten) : await Bild(daten); }
 #if PRUEFUNG
         catch (Exception e) { inhalt = new("", e.ToString()); }
 #else

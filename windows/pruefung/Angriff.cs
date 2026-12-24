@@ -15,6 +15,8 @@ static class Angriff
 
     public static async Task<int> Vergleiche()
     {
+        var rechte = Datei.FuerBilder;
+        Console.WriteLine($"Rechte im Käfig: {(rechte.Length == 0 ? "keine" : string.Join(', ', rechte))}");
         var geheim = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "evel-geheim-" + Guid.NewGuid().ToString("N") + ".txt");
         File.WriteAllText(geheim, "geheim");
         Environment.SetEnvironmentVariable("EVEL_SCHLUESSEL", "geheim");
@@ -37,7 +39,7 @@ static class Angriff
                 _ = p.WaitForConnectionAsync().ContinueWith(x => { if (x.IsCompletedSuccessfully) Interlocked.Increment(ref rohr); });
                 var argumente = $"{Schalter} \"{geheim}\" {port} {name} {Environment.ProcessId}";
                 string text;
-                if (imKaefig) text = Encoding.UTF8.GetString(await Kaefig.Laufe(argumente, [], TimeSpan.FromSeconds(90)));
+                if (imKaefig) text = Encoding.UTF8.GetString(await Kaefig.Laufe(argumente, [], TimeSpan.FromSeconds(90), rechte));
                 else
                 {
                     using var k = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, argumente) { RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8 })!;
@@ -59,7 +61,7 @@ static class Angriff
             // Der letzte Versuch darf den Prozess kosten: Dann ist auch nichts geöffnet.
             if (d == "FEHLT" && z[1] == "Aufgabenplanung öffnen") d = "zu (Prozess beendet)";
             if (!d.StartsWith("zu")) offen++;
-            Console.WriteLine($"{z[1],-44} ohne Käfig: {z[0],-6} im Käfig: {d}");
+            if (z[0] != "OFFEN" || !d.StartsWith("zu")) Console.WriteLine($"{z[1],-44} ohne Käfig: {z[0],-6} im Käfig: {d}");
         }
         Console.WriteLine($"Versuche {ergebnis[0].Length}, ohne Käfig gelungen {wirksam}, im Käfig gelungen oder ohne Antwort {offen}");
         return offen;

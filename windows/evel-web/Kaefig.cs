@@ -13,14 +13,8 @@ static class Kaefig
 {
     const string Kennung = "EvelWeb.Dateileser";
     const int HoechstensAntwort = 20_000_000;
-#if PRUEFUNG
-    /// <summary>1: keine Fenster, Tasten und Zwischenablage. 2: auch nichts von dem, was sonst jeder Käfig lesen darf. Zum Vergleich einzeln schaltbar.</summary>
-    public static int Strenge = 3;
-#else
-    const int Strenge = 3;
-#endif
 
-    public static async Task<byte[]> Laufe(string argumente, byte[] eingabe, TimeSpan frist)
+    public static async Task<byte[]> Laufe(string argumente, byte[] eingabe, TimeSpan frist, params string[] rechte)
     {
         var programm = Environment.ProcessPath!;
         var sid = Behaelter();
@@ -30,7 +24,7 @@ static class Kaefig
         Rohr(out var wirLesen, out var kindSchreibt, kindErbtLesen: false);
         using var schreiben = new FileStream(wirSchreiben, FileAccess.Write);
         using var lesen = new FileStream(wirLesen, FileAccess.Read);
-        using var kind = Starte(programm, argumente, sid, gruppe, kindLiest, kindSchreibt);
+        using var kind = Starte(programm, argumente, sid, gruppe, kindLiest, kindSchreibt, rechte);
         kindLiest.Dispose();
         kindSchreibt.Dispose();
         using var uhr = new CancellationTokenSource(frist);
@@ -89,8 +83,9 @@ static class Kaefig
         if (!SetHandleInformation(kindErbtLesen ? lesen : schreiben, 1, 1)) throw new Win32Exception();
     }
 
-    static unsafe SafeProcessHandle Starte(string programm, string argumente, SecurityIdentifier sid, SafeFileHandle gruppe, SafeFileHandle ein, SafeFileHandle aus)
+    static unsafe SafeProcessHandle Starte(string programm, string argumente, SecurityIdentifier sid, SafeFileHandle gruppe, SafeFileHandle ein, SafeFileHandle aus, string[] namen)
     {
+        var oberflaeche = Oberflaeche(sid);
         var sidBytes = new byte[sid.BinaryLength];
         sid.GetBinaryForm(sidBytes, 0);
         // Nur das Nötigste: In der Umgebung anderer Programme stehen oft Schlüssel.
@@ -104,15 +99,22 @@ static class Kaefig
             if (!InitializeProcThreadAttributeList(liste, 6, 0, &groesse)) throw new Win32Exception();
             fixed (byte* s = sidBytes)
             fixed (char* u = umgebung)
+            fixed (char* o = oberflaeche)
             {
-                SECURITY_CAPABILITIES rechte = new() { AppContainerSid = (nint)s };
+                var erlaubt = stackalloc SID_AND_ATTRIBUTES[namen.Length + 1];
+                for (var i = 0; i < namen.Length; i++)
+                {
+                    if (!DeriveCapabilitySidsFromName(namen[i], out _, out _, out var sids, out var anzahl) || anzahl != 1) throw new Win32Exception();
+                    erlaubt[i] = new() { Sid = *(nint*)sids, Attributes = 4 };
+                }
+                SECURITY_CAPABILITIES rechte = new() { AppContainerSid = (nint)s, Capabilities = (nint)erlaubt, CapabilityCount = (uint)namen.Length };
                 nint* griffe = stackalloc nint[2] { ein.DangerousGetHandle(), aus.DangerousGetHandle() };
                 nint job = gruppe.DangerousGetHandle();
                 uint keineKinder = 1, streng = 1;
                 // Keine DLLs aus dem Netz, keine mit niedriger Vertrauensstufe, keine Erweiterungen anderer Programme.
                 ulong haertung = 0x1UL << 52 | 0x1UL << 56 | 0x1UL << 32;
-                if ((Strenge & 1) != 0) haertung |= 0x1UL << 28;
-                if ((Strenge & 2) != 0) Setze(liste, 0x0002000F, &streng, 4);
+                // Auch das nicht, was Windows sonst jedem Käfig zu lesen gibt, zum Beispiel Teile der Registrierung.
+                Setze(liste, 0x0002000F, &streng, 4);
                 Setze(liste, 0x00020009, &rechte, (nuint)sizeof(SECURITY_CAPABILITIES));
                 Setze(liste, 0x00020002, griffe, (nuint)(2 * sizeof(nint)));
                 Setze(liste, 0x0002000D, &job, (nuint)sizeof(nint));
@@ -123,6 +125,7 @@ static class Kaefig
                 start.dwFlags = 0x100;
                 start.hStdInput = griffe[0];
                 start.hStdOutput = start.hStdError = griffe[1];
+                start.lpDesktop = (nint)o;
                 start.lpAttributeList = liste;
                 var zeile = new StringBuilder($"\"{programm}\" {argumente}");
                 PROCESS_INFORMATION p;
@@ -135,11 +138,43 @@ static class Kaefig
         finally { DeleteProcThreadAttributeList(liste); NativeMemory.Free((void*)liste); }
     }
 
+    static readonly object schloss = new();
+    static string? oberflaecheName;
+
+    /// <summary>Eine eigene leere Oberfläche ohne Bildschirm, Tastatur und Zwischenablage. Auf der des Nutzers könnte der Käfig abfotografieren und tippen.</summary>
+    static unsafe string Oberflaeche(SecurityIdentifier sid)
+    {
+        lock (schloss)
+        {
+            if (oberflaecheName is not null) return oberflaecheName;
+            var ich = WindowsIdentity.GetCurrent().User!;
+            if (!ConvertStringSecurityDescriptorToSecurityDescriptorW($"D:(A;;GA;;;{ich})(A;;GA;;;{sid})S:(ML;;NW;;;LW)", 1, out var rechte, 0)) throw new Win32Exception();
+            try
+            {
+                SECURITY_ATTRIBUTES a = new() { nLength = (uint)sizeof(SECURITY_ATTRIBUTES), lpSecurityDescriptor = rechte };
+                var station = CreateWindowStationW(null, 0, 0x10000000, &a);
+                if (station == 0) throw new Win32Exception();
+                var vorher = GetProcessWindowStation();
+                if (!SetProcessWindowStation(station)) throw new Win32Exception();
+                nint tisch;
+                // Bleibt offen, solange das Programm läuft, sonst verschwindet sie.
+                try { tisch = CreateDesktopW("evel-web", 0, 0, 0, 0x10000000, &a); if (tisch == 0) throw new Win32Exception(); }
+                finally { SetProcessWindowStation(vorher); }
+                var name = stackalloc char[256]; uint n;
+                if (!GetUserObjectInformationW(station, 2, name, 512, &n)) throw new Win32Exception();
+                return oberflaecheName = new string(name) + "\\evel-web";
+            }
+            finally { LocalFree(rechte); }
+        }
+    }
+
     static unsafe void Setze(nint liste, nuint art, void* wert, nuint groesse)
     {
         if (!UpdateProcThreadAttribute(liste, 0, art, wert, groesse, 0, 0)) throw new Win32Exception();
     }
 
+    [StructLayout(LayoutKind.Sequential)] struct SID_AND_ATTRIBUTES { public nint Sid; public uint Attributes; }
+    [StructLayout(LayoutKind.Sequential)] struct SECURITY_ATTRIBUTES { public uint nLength; public nint lpSecurityDescriptor; public int bInheritHandle; }
     [StructLayout(LayoutKind.Sequential)] struct SECURITY_CAPABILITIES { public nint AppContainerSid, Capabilities; public uint CapabilityCount, Reserved; }
     [StructLayout(LayoutKind.Sequential)]
     struct STARTUPINFOEX
@@ -163,6 +198,14 @@ static class Kaefig
     [DllImport("userenv.dll", CharSet = CharSet.Unicode)] static extern int CreateAppContainerProfile(string name, string anzeige, string text, nint rechte, uint anzahl, out nint sid);
     [DllImport("userenv.dll", CharSet = CharSet.Unicode)] static extern int DeriveAppContainerSidFromAppContainerName(string name, out nint sid);
     [DllImport("advapi32.dll")] static extern nint FreeSid(nint sid);
+    [DllImport("api-ms-win-security-base-l1-2-2.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool DeriveCapabilitySidsFromName(string name, out nint gruppen, out uint n1, out nint sids, out uint n2);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string text, uint fassung, out nint rechte, nint groesse);
+    [DllImport("kernel32.dll")] static extern nint LocalFree(nint p);
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern unsafe nint CreateWindowStationW(string? name, uint flags, uint zugriff, SECURITY_ATTRIBUTES* a);
+    [DllImport("user32.dll", SetLastError = true)] static extern nint GetProcessWindowStation();
+    [DllImport("user32.dll", SetLastError = true)] static extern bool SetProcessWindowStation(nint station);
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern unsafe nint CreateDesktopW(string name, nint a, nint b, uint flags, uint zugriff, SECURITY_ATTRIBUTES* r);
+    [DllImport("user32.dll", SetLastError = true)] static extern unsafe bool GetUserObjectInformationW(nint objekt, int art, void* wohin, uint groesse, uint* braucht);
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern SafeFileHandle CreateJobObjectW(nint a, string? name);
     [DllImport("kernel32.dll", SetLastError = true)] static extern unsafe bool SetInformationJobObject(SafeFileHandle job, int art, void* wert, uint groesse);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateJobObject(SafeFileHandle job, uint code);

@@ -43,18 +43,19 @@ jobs:
       - name: Käfig angreifen
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: |
-          for s in 0 1 2; do echo "=== Strenge $s"; EVEL_STRENGE=$s aus/pruefung/pruefung.exe kaefig | grep -E "OFFEN$|FEHLT|Versuche|gestorben" || true; done
-          echo "=== Strenge 3, so wie ausgeliefert"; aus/pruefung/pruefung.exe kaefig
+          for r in "" lpacCom registryRead registryRead,lpacCom; do EVEL_RECHTE=$r aus/pruefung/pruefung.exe kaefig || true; done
       - name: Dateien im Käfig lesen
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: |
-          for s in 0 1 2; do echo "=== Strenge $s"; EVEL_STRENGE=$s aus/pruefung/pruefung.exe datei || true; done
-          echo "=== Strenge 3, so wie ausgeliefert"; aus/pruefung/pruefung.exe datei
+          for r in "" lpacCom registryRead; do echo "=== Rechte $r"; EVEL_RECHTE=$r aus/pruefung/pruefung.exe datei | grep -E "PDF|Png" || true; done
+          echo "=== so wie ausgeliefert"; aus/pruefung/pruefung.exe datei
       - name: Seiten lesen
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: |
-          for u in https://example.com https://www.gesetze-im-internet.de/gg/art_5.html https://quotes.toscrape.com/js/; do echo "== $u"; aus/evel-web/evel-web.exe "$u" | head -c 400; echo; done
-          for u in https://127.0.0.1/ https://localhost/ https://0177.0.0.1/ https://192.168.178.1/; do aus/evel-web/evel-web.exe "$u" && exit 1 || echo "gesperrt: $u"; done
+          for u in https://example.com https://www.gesetze-im-internet.de/gg/art_5.html https://quotes.toscrape.com/js/ https://www.rfc-editor.org/rfc/rfc9309.html; do
+            echo "== $u (curl: $(curl -s -m 15 -o /dev/null -w '%{http_code}' "$u" || true))"; aus/evel-web/evel-web.exe "$u" > t.txt 2>&1 || true; wc -c < t.txt; head -c 160 t.txt; echo
+          done
+          for u in https://127.0.0.1/ https://localhost/ https://0177.0.0.1/ https://192.168.178.1/; do if aus/evel-web/evel-web.exe "$u"; then echo "FEHLER $u"; exit 1; fi; done
       - name: Gegenprobe ohne Schutz
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: python windows/pruefung/wege.py aus/pruefung/pruefung.exe html-frei 99

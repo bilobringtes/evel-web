@@ -67,6 +67,7 @@ static class Browser
             e.IsPasswordAutosaveEnabled = e.IsGeneralAutofillEnabled = e.IsStatusBarEnabled = e.AreDefaultContextMenusEnabled = false;
             // Sonst erfährt Microsoft jede gelesene Adresse.
             e.IsReputationCheckingRequired = false;
+            e.UserAgent += " EVEL-Web/0.1";
             string? abgelehnt = null;
             var geladen = new TaskCompletionSource<CoreWebView2NavigationCompletedEventArgs>();
             seite.NavigationCompleted += (_, a) => geladen.TrySetResult(a);

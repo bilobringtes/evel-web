@@ -9,7 +9,7 @@ using UglyToad.PdfPig.Writer;
 
 Console.OutputEncoding = Encoding.UTF8;
 var fehler = 0;
-if (int.TryParse(Environment.GetEnvironmentVariable("EVEL_STRENGE"), out var strenge)) Kaefig.Strenge = strenge;
+if (Environment.GetEnvironmentVariable("EVEL_RECHTE") is { } r) Datei.FuerBilder = r.Split(',', StringSplitOptions.RemoveEmptyEntries);
 void Pruefe(bool gut, string was) { Console.WriteLine($"{(gut ? "gut   " : "FEHLER")} {was}"); if (!gut) fehler++; }
 
 switch (args[0])
