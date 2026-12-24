@@ -69,22 +69,33 @@ jobs:
           @echo off
           cd /d C:\probe
           set PYTHONUTF8=1
+          echo Uhr %time%
           whoami /groups | find "S-1-5-32-544" && echo FEHLER: hat Verwalterrechte
           evel-web\evel-web.exe https://example.com
           echo Seite: %errorlevel%
+          echo Uhr %time%
           pruefung\pruefung.exe datei
           echo Dateien: %errorlevel%
+          echo Uhr %time%
           set EVEL_RECHTE=,
           pruefung\pruefung.exe kaefig
           echo Kaefig PDF: %errorlevel%
+          echo Uhr %time%
           set EVEL_RECHTE=
           pruefung\pruefung.exe kaefig
           echo Kaefig Bilder: %errorlevel%
+          echo Uhr %time%
           "$py" wege.py pruefung\pruefung.exe html 0
           echo Wege: %errorlevel%
+          echo Uhr %time%
           "@ | Set-Content C:\probe\t.bat
-          Start-Process cmd -ArgumentList '/c', 'C:\probe\t.bat > C:\probe\t.txt 2>&1' -Credential ([pscredential]::new('probe', $pw)) -LoadUserProfile -WorkingDirectory C:\probe -Wait
-          $t = Get-Content C:\probe\t.txt -Encoding utf8; $t
+          $lauf = Start-Process cmd -PassThru -ArgumentList '/c', 'C:\probe\t.bat > C:\probe\t.txt 2>&1' -Credential ([pscredential]::new('probe', $pw)) -LoadUserProfile -WorkingDirectory C:\probe
+          for ($i = 0; $i -lt 110 -and -not $lauf.HasExited; $i++) { Start-Sleep 1 }
+          if (-not $lauf.HasExited) {
+            Write-Output "FEHLER: nach 110 Sekunden nicht fertig. Es laufen noch:"; $schlecht = 1
+            Get-Process -IncludeUserName | Where-Object UserName -like '*\probe' | ForEach-Object { "$($_.Id) $($_.ProcessName) $([int]$_.CPU)s $($_.MainWindowTitle)" }
+          }
+          $t = Get-Content C:\probe\t.txt -Encoding utf8 -ErrorAction Continue; $t
           foreach ($z in 'Seite: 0', 'Dateien: 0', 'Kaefig PDF: 0', 'Kaefig Bilder: 1', 'Wege: 0') { if ($t -notcontains $z) { Write-Output "FEHLER, erwartet war $z"; $schlecht = 1 } }
           exit [int]$schlecht
       - name: Seiten lesen
