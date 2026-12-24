@@ -42,14 +42,18 @@ jobs:
           if curl -s -m 5 -o /dev/null -x "http://127.0.0.1:$(tr -d '\r\n' < port.txt)" https://example.com; then echo "FEHLER fremdes Programm kam durch"; exit 1; else echo "gut    fremdes Programm abgewiesen, Port $(cat port.txt)"; fi
       - name: Käfig angreifen
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
-        run: aus/pruefung/pruefung.exe kaefig
+        run: |
+          for s in 0 1 2; do echo "=== Strenge $s"; EVEL_STRENGE=$s aus/pruefung/pruefung.exe kaefig | grep -E "OFFEN$|FEHLT|Versuche|gestorben" || true; done
+          echo "=== Strenge 3, so wie ausgeliefert"; aus/pruefung/pruefung.exe kaefig
       - name: Dateien im Käfig lesen
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
-        run: aus/pruefung/pruefung.exe datei
+        run: |
+          for s in 0 1 2; do echo "=== Strenge $s"; EVEL_STRENGE=$s aus/pruefung/pruefung.exe datei || true; done
+          echo "=== Strenge 3, so wie ausgeliefert"; aus/pruefung/pruefung.exe datei
       - name: Seiten lesen
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: |
-          for u in https://example.com https://de.wikipedia.org/wiki/Tee https://quotes.toscrape.com/js/; do echo "== $u"; aus/evel-web/evel-web.exe "$u" | head -c 400; echo; done
+          for u in https://example.com https://www.gesetze-im-internet.de/gg/art_5.html https://quotes.toscrape.com/js/; do echo "== $u"; aus/evel-web/evel-web.exe "$u" | head -c 400; echo; done
           for u in https://127.0.0.1/ https://localhost/ https://0177.0.0.1/ https://192.168.178.1/; do aus/evel-web/evel-web.exe "$u" && exit 1 || echo "gesperrt: $u"; done
       - name: Gegenprobe ohne Schutz
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}

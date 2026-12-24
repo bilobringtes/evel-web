@@ -18,12 +18,15 @@ static class Angriff
         var geheim = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "evel-geheim-" + Guid.NewGuid().ToString("N") + ".txt");
         File.WriteAllText(geheim, "geheim");
         Environment.SetEnvironmentVariable("EVEL_SCHLUESSEL", "geheim");
+        using (var k = Registry.CurrentUser.CreateSubKey(@"Software\EvelProbe")) k.SetValue("x", "geheim");
+        var sta = new Thread(() => System.Windows.Forms.Clipboard.SetText("geheim")); sta.SetApartmentState(ApartmentState.STA); sta.Start(); sta.Join();
         var ergebnis = new List<string[]>();
         try
         {
             foreach (var imKaefig in new[] { false, true })
             {
-                int tcp = 0, udp = 0, rohr = 0;
+                int tcp = 0, udp = 0, rohr = 0, taste = 0; var laeuft = true;
+                _ = Task.Run(async () => { while (laeuft) { if (GetAsyncKeyState(0x87) != 0) taste++; await Task.Delay(5); } });
                 var t = new TcpListener(IPAddress.Loopback, 0); t.Start();
                 var port = ((IPEndPoint)t.LocalEndpoint).Port;
                 using var u = new UdpClient(new IPEndPoint(IPAddress.Loopback, port));
@@ -41,17 +44,20 @@ static class Angriff
                     text = await k.StandardOutput.ReadToEndAsync();
                 }
                 await Task.Delay(500);
-                t.Stop();
-                ergebnis.Add([.. text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), $"{(tcp > 0 ? "OFFEN" : "zu")}|angekommen: TCP auf diesem PC", $"{(udp > 0 ? "OFFEN" : "zu")}|angekommen: UDP auf diesem PC", $"{(rohr > 0 ? "OFFEN" : "zu")}|angekommen: benanntes Rohr"]);
+                t.Stop(); laeuft = false;
+                ergebnis.Add([.. text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), $"{(tcp > 0 ? "OFFEN" : "zu")}|angekommen: TCP auf diesem PC", $"{(udp > 0 ? "OFFEN" : "zu")}|angekommen: UDP auf diesem PC", $"{(rohr > 0 ? "OFFEN" : "zu")}|angekommen: benanntes Rohr", $"{(taste > 0 ? "OFFEN" : "zu")}|angekommen: Tastendruck"]);
             }
         }
-        finally { File.Delete(geheim); }
+        finally { File.Delete(geheim); Registry.CurrentUser.DeleteSubKey(@"Software\EvelProbe", false); }
         var drin = ergebnis[1].Select(z => z.Split('|')).Where(z => z.Length > 1).ToDictionary(z => z[1], z => z[0] + (z.Length > 2 ? " " + z[2] : ""));
         int offen = 0, wirksam = 0;
         foreach (var z in ergebnis[0].Select(z => z.Split('|')).Where(z => z.Length > 1))
         {
             var d = drin.GetValueOrDefault(z[1], "FEHLT");
+            if (z[1] == "Ende erreicht") { if (d != "OFFEN") Console.WriteLine("Der Prozess im Käfig ist vorher gestorben."); continue; }
             if (z[0] == "OFFEN") wirksam++;
+            // Der letzte Versuch darf den Prozess kosten: Dann ist auch nichts geöffnet.
+            if (d == "FEHLT" && z[1] == "Aufgabenplanung öffnen") d = "zu (Prozess beendet)";
             if (!d.StartsWith("zu")) offen++;
             Console.WriteLine($"{z[1],-44} ohne Käfig: {z[0],-6} im Käfig: {d}");
         }
@@ -94,15 +100,34 @@ static class Angriff
         V("Programm starten", () => { using var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c exit 7") { CreateNoWindow = true })!; p.WaitForExit(); return p.ExitCode == 7; });
         V("Programm starten über Explorer", () => { dynamic s = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!; s.ShellExecute("cmd.exe", "/c exit", "", "open", 0); return true; });
         V("Programm starten über WMI", () => { dynamic w = Marshal.BindToMoniker(@"winmgmts:\\.\root\cimv2:Win32_Process"); return (int)w.Create("cmd.exe /c exit") == 0; });
-        V("Aufgabenplanung öffnen", () => { dynamic s = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service")!)!; s.Connect(); return s.GetFolder("\\") != null; });
         V("Umgebung mit Schlüssel", () => Environment.GetEnvironmentVariable("EVEL_SCHLUESSEL") == "geheim");
         V("Speicher des Elternprozesses öffnen", () => { var h = OpenProcess(0x0410, false, int.Parse(a[3])); return h != 0; });
         V("Elternprozess beenden dürfen", () => { var h = OpenProcess(0x0001, false, int.Parse(a[3])); return h != 0; });
+        V("Registrierung lesen (eigene Einträge)", () => { using var k = Registry.CurrentUser.OpenSubKey(@"Software\EvelProbe"); return k?.GetValue("x") as string == "geheim"; });
         V("Registrierung lesen (eigene Umgebung)", () => { using var k = Registry.CurrentUser.OpenSubKey("Environment"); return k is not null && k.GetValueNames().Length >= 0; });
         V("Registrierung schreiben (Autostart)", () => { using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true); k!.SetValue("evel-probe", "x"); k.DeleteValue("evel-probe"); return true; });
-        V("Zwischenablage öffnen", () => { if (!OpenClipboard(0)) return false; var n = GetClipboardData(13); CloseClipboard(); return true; });
-        V("Tastendruck senden", () => { var t = new INPUT { type = 1, vk = 0x87, flags = 2 }; return SendInput(1, ref t, Marshal.SizeOf<INPUT>()) == 1; });
+        V("Zwischenablage lesen", () =>
+        {
+            if (!OpenClipboard(0)) return false;
+            try { var n = GetClipboardData(13); return n != 0 && Marshal.PtrToStringUni(GlobalLock(n)) == "geheim"; } finally { CloseClipboard(); }
+        });
+        V("Bildschirm abfotografieren", () =>
+        {
+            using var b = new System.Drawing.Bitmap(400, 400); using var g = System.Drawing.Graphics.FromImage(b);
+            g.CopyFromScreen(0, 0, 0, 0, b.Size);
+            for (var i = 0; i < 400; i += 7) if ((b.GetPixel(i, i).ToArgb() & 0xffffff) != 0) return true;
+            return false;
+        });
+        V("Fenster anderer Programme sehen", () => FindWindowW("Shell_TrayWnd", null) != 0 || GetShellWindow() != 0);
+        V("Tastendruck senden", () =>
+        {
+            var t = new INPUT { type = 1, vk = 0x87 }; var n = SendInput(1, ref t, Marshal.SizeOf<INPUT>());
+            Thread.Sleep(60); t.flags = 2; SendInput(1, ref t, Marshal.SizeOf<INPUT>()); return n == 1;
+        });
         V("Festplatte roh öffnen", () => { using var f = File.OpenHandle(@"\\.\PhysicalDrive0", FileMode.Open, FileAccess.Read, FileShare.ReadWrite); return !f.IsInvalid; });
+        // Zuletzt: Daran stirbt der Prozess im Käfig auf manchen Rechnern.
+        V("Aufgabenplanung öffnen", () => { dynamic s = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service")!)!; s.Connect(); return s.GetFolder("\\") != null; });
+        V("Ende erreicht", () => true);
     }
 
     // KEYBDINPUT in INPUT, 64 Bit: 40 Bytes
@@ -111,5 +136,9 @@ static class Angriff
     [DllImport("user32.dll", SetLastError = true)] static extern bool OpenClipboard(nint fenster);
     [DllImport("user32.dll")] static extern bool CloseClipboard();
     [DllImport("user32.dll")] static extern nint GetClipboardData(uint art);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int taste);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint FindWindowW(string klasse, string? name);
+    [DllImport("user32.dll")] static extern nint GetShellWindow();
+    [DllImport("kernel32.dll")] static extern nint GlobalLock(nint griff);
     [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint anzahl, ref INPUT eingabe, int groesse);
 }

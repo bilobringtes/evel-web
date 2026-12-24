@@ -9,6 +9,7 @@ using UglyToad.PdfPig.Writer;
 
 Console.OutputEncoding = Encoding.UTF8;
 var fehler = 0;
+if (int.TryParse(Environment.GetEnvironmentVariable("EVEL_STRENGE"), out var strenge)) Kaefig.Strenge = strenge;
 void Pruefe(bool gut, string was) { Console.WriteLine($"{(gut ? "gut   " : "FEHLER")} {was}"); if (!gut) fehler++; }
 
 switch (args[0])
@@ -87,7 +88,7 @@ switch (args[0])
             try
             {
                 var i = await Datei.Abgeschottet(daten);
-                Pruefe(erwartet is null ? i.Fehler is not null : i.Text.Contains(erwartet), $"{name} {uhr.ElapsedMilliseconds} ms: {(i.Fehler ?? i.Text).ReplaceLineEndings(" ")[..Math.Min(400, (i.Fehler ?? i.Text).Length)]}");
+                Pruefe(erwartet is null ? i.Fehler is not null : i.Text.Contains(erwartet), $"{name} {uhr.ElapsedMilliseconds} ms: {string.Concat((i.Fehler ?? i.Text).ReplaceLineEndings(" ").Take(200))}");
             }
             catch (Exception e) { Pruefe(false, $"{name}: {e}"); }
         }

@@ -13,6 +13,12 @@ static class Kaefig
 {
     const string Kennung = "EvelWeb.Dateileser";
     const int HoechstensAntwort = 20_000_000;
+#if PRUEFUNG
+    /// <summary>1: keine Fenster, Tasten und Zwischenablage. 2: auch nichts von dem, was sonst jeder Käfig lesen darf. Zum Vergleich einzeln schaltbar.</summary>
+    public static int Strenge = 3;
+#else
+    const int Strenge = 3;
+#endif
 
     public static async Task<byte[]> Laufe(string argumente, byte[] eingabe, TimeSpan frist)
     {
@@ -91,20 +97,22 @@ static class Kaefig
         // LOCALAPPDATA, TEMP und TMP verlangt Windows; es biegt sie auf den leeren Ordner des Käfigs um.
         var umgebung = "DOTNET_EnableDiagnostics=0\0" + string.Concat(new[] { "LOCALAPPDATA", "SystemRoot", "TEMP", "TMP", "windir" }.Select(n => $"{n}={Environment.GetEnvironmentVariable(n)}\0")) + "\0";
         nuint groesse = 0;
-        InitializeProcThreadAttributeList(0, 5, 0, &groesse);
+        InitializeProcThreadAttributeList(0, 6, 0, &groesse);
         var liste = (nint)NativeMemory.Alloc(groesse);
         try
         {
-            if (!InitializeProcThreadAttributeList(liste, 5, 0, &groesse)) throw new Win32Exception();
+            if (!InitializeProcThreadAttributeList(liste, 6, 0, &groesse)) throw new Win32Exception();
             fixed (byte* s = sidBytes)
             fixed (char* u = umgebung)
             {
                 SECURITY_CAPABILITIES rechte = new() { AppContainerSid = (nint)s };
                 nint* griffe = stackalloc nint[2] { ein.DangerousGetHandle(), aus.DangerousGetHandle() };
                 nint job = gruppe.DangerousGetHandle();
-                uint keineKinder = 1;
+                uint keineKinder = 1, streng = 1;
                 // Keine DLLs aus dem Netz, keine mit niedriger Vertrauensstufe, keine Erweiterungen anderer Programme.
                 ulong haertung = 0x1UL << 52 | 0x1UL << 56 | 0x1UL << 32;
+                if ((Strenge & 1) != 0) haertung |= 0x1UL << 28;
+                if ((Strenge & 2) != 0) Setze(liste, 0x0002000F, &streng, 4);
                 Setze(liste, 0x00020009, &rechte, (nuint)sizeof(SECURITY_CAPABILITIES));
                 Setze(liste, 0x00020002, griffe, (nuint)(2 * sizeof(nint)));
                 Setze(liste, 0x0002000D, &job, (nuint)sizeof(nint));
