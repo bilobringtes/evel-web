@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Prüfprogramm: derselbe Quelltext wie evel-web, dazu Angriffe und Gegenproben ohne Schutz. Wird nie ausgeliefert. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <RootNamespace>EvelWeb</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <DefineConstants>$(DefineConstants);PRUEFUNG</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../evel-web/*.cs" Exclude="../evel-web/Program.cs" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+  </ItemGroup>
+</Project>
