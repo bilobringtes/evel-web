@@ -44,13 +44,49 @@ jobs:
       - name: Käfig angreifen
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: |
-          for r in "" lpacCom registryRead registryRead,lpacCom; do EVEL_RECHTE=$r aus/pruefung/pruefung.exe kaefig || true; done
+          echo "=== PDF: gar keine Rechte"; EVEL_RECHTE=, aus/pruefung/pruefung.exe kaefig
+          # Bekannt: Die Texterkennung braucht Leserechte in der Registrierung, damit ist dort ein Versuch offen.
+          echo "=== Bilder"; aus/pruefung/pruefung.exe kaefig || [ $? = 1 ]
       - name: Dateien im Käfig lesen
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: |
-          for r in "" lpacCom registryRead; do (EVEL_RECHTE=$r aus/pruefung/pruefung.exe datei > "d-$r.txt" 2>&1 || true) & done; wait
-          for r in "" lpacCom registryRead; do echo "=== Rechte $r"; grep -E "PDF|Png" "d-$r.txt" || true; done
-          echo "=== so wie ausgeliefert"; aus/pruefung/pruefung.exe datei
+          # Drei Programme gleichzeitig, wie bei mehreren KI-Sitzungen.
+          for i in 1 2 3; do (aus/pruefung/pruefung.exe datei > "d$i.txt" 2>&1; echo "Fehler: $?" >> "d$i.txt") & done; wait
+          cat d1.txt; tail -qn 1 d?.txt; [ "$(grep -c '^Fehler: 0' d1.txt d2.txt d3.txt | grep -c ':1$')" = 3 ]
+      - name: Als gewöhnlicher Nutzer ohne Verwalterrechte
+        if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
+        timeout-minutes: 4
+        shell: pwsh
+        run: |
+          $pw = ConvertTo-SecureString ([guid]::NewGuid().ToString() + 'aA1!') -AsPlainText -Force
+          New-LocalUser probe -Password $pw | Out-Null
+          Add-LocalGroupMember -SID S-1-5-32-545 -Member probe -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory C:\probe | Out-Null
+          Copy-Item aus\evel-web, aus\pruefung, windows\pruefung\wege.py C:\probe -Recurse
+          icacls C:\probe /grant 'probe:(OI)(CI)F' /T /Q | Out-Null
+          $py = (Get-Command python).Source
+          @"
+          @echo off
+          cd /d C:\probe
+          set PYTHONUTF8=1
+          whoami /groups | find "S-1-5-32-544" && echo FEHLER: hat Verwalterrechte
+          evel-web\evel-web.exe https://example.com
+          echo Seite: %errorlevel%
+          pruefung\pruefung.exe datei
+          echo Dateien: %errorlevel%
+          set EVEL_RECHTE=,
+          pruefung\pruefung.exe kaefig
+          echo Kaefig PDF: %errorlevel%
+          set EVEL_RECHTE=
+          pruefung\pruefung.exe kaefig
+          echo Kaefig Bilder: %errorlevel%
+          "$py" wege.py pruefung\pruefung.exe html 0
+          echo Wege: %errorlevel%
+          "@ | Set-Content C:\probe\t.bat
+          Start-Process cmd -ArgumentList '/c', 'C:\probe\t.bat > C:\probe\t.txt 2>&1' -Credential ([pscredential]::new('probe', $pw)) -LoadUserProfile -WorkingDirectory C:\probe -Wait
+          $t = Get-Content C:\probe\t.txt -Encoding utf8; $t
+          foreach ($z in 'Seite: 0', 'Dateien: 0', 'Kaefig PDF: 0', 'Kaefig Bilder: 1', 'Wege: 0') { if ($t -notcontains $z) { Write-Output "FEHLER, erwartet war $z"; $schlecht = 1 } }
+          exit [int]$schlecht
       - name: Seiten lesen
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: |

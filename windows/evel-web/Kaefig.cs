@@ -107,7 +107,7 @@ static class Kaefig
                     if (!DeriveCapabilitySidsFromName(namen[i], out _, out _, out var sids, out var anzahl) || anzahl != 1) throw new Win32Exception();
                     erlaubt[i] = new() { Sid = *(nint*)sids, Attributes = 4 };
                 }
-                SECURITY_CAPABILITIES rechte = new() { AppContainerSid = (nint)s, Capabilities = (nint)erlaubt, CapabilityCount = (uint)namen.Length };
+                SECURITY_CAPABILITIES rechte = new() { AppContainerSid = (nint)s, Capabilities = namen.Length == 0 ? 0 : (nint)erlaubt, CapabilityCount = (uint)namen.Length };
                 nint* griffe = stackalloc nint[2] { ein.DangerousGetHandle(), aus.DangerousGetHandle() };
                 nint job = gruppe.DangerousGetHandle();
                 uint keineKinder = 1, streng = 1;
