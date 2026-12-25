@@ -137,6 +137,18 @@ switch (args[0])
         }
     }
 
+    // Viele kleine Dateien auf einmal, dazu mehrere Programme zugleich: Jede muss gelesen werden.
+    case "viele":
+    {
+        var gut = 0;
+        await Parallel.ForEachAsync(Enumerable.Range(0, 100), new ParallelOptions { MaxDegreeOfParallelism = 6 }, async (i, _) =>
+        {
+            try { if ((await Datei.Lies(Encoding.UTF8.GetBytes("Tee " + i))).Text == "Tee " + i) Interlocked.Increment(ref gut); } catch (Exception e) { Console.WriteLine($"FEHLER Datei {i}: {e.Message.ReplaceLineEndings(" ")}"); }
+        });
+        Console.WriteLine($"{gut} von 100 gelesen");
+        return gut == 100 ? 0 : 1;
+    }
+
     case "dateien": return await Dateiangriffe.Alle(int.Parse(args[1]));
 
     case "kaefig":

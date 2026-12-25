@@ -139,7 +139,7 @@ static class Datei
         try { return await Kaefig.Laufe(schalter, eingabe, TimeSpan.FromSeconds(90), rechte, hoechstens, ende); }
         catch (OperationCanceledException) { throw new LeseFehler(Grund.Abgebrochen); }
         catch (TimeoutException) { throw new LeseFehler(Grund.Datei, T("Die Datei brauchte zu lange.", "The file took too long.")); }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { throw Unsicher(); }
+        catch (Exception e) when (e is System.Runtime.InteropServices.ExternalException or UnauthorizedAccessException or IOException) { throw Unsicher(); }
     }
 
     // Im Käfig

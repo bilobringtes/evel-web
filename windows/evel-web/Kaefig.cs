@@ -63,12 +63,23 @@ static class Kaefig
     }
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetProcessTimes(SafeProcessHandle prozess, out long anfang, out long ende, out long kern, out long nutzer);
 
+    static SecurityIdentifier? behaelter;
+
+    /// <summary>Meldet den Käfig einmal je Programmstart an. Gleichzeitige Anmeldungen stören sich in Windows, auch zwischen zwei Programmen, deshalb mehrere Versuche.</summary>
     static SecurityIdentifier Behaelter()
     {
-        var hr = CreateAppContainerProfile(Kennung, "EVEL Web", "Liest fremde Dateien ohne Rechte", 0, 0, out var zeiger);
-        if (hr == unchecked((int)0x800700B7)) hr = DeriveAppContainerSidFromAppContainerName(Kennung, out zeiger);   // gibt es schon
-        Marshal.ThrowExceptionForHR(hr);
-        try { return new SecurityIdentifier(zeiger); } finally { FreeSid(zeiger); }
+        lock (schloss)
+        {
+            for (var versuch = 1; behaelter is null; versuch++)
+            {
+                var hr = CreateAppContainerProfile(Kennung, "EVEL Web", "Liest fremde Dateien ohne Rechte", 0, 0, out var zeiger);
+                if (hr == unchecked((int)0x800700B7)) hr = DeriveAppContainerSidFromAppContainerName(Kennung, out zeiger);   // gibt es schon
+                if (hr == 0) try { behaelter = new SecurityIdentifier(zeiger); } finally { FreeSid(zeiger); }
+                else if (versuch == 20) Marshal.ThrowExceptionForHR(hr);
+                else Thread.Sleep(50);
+            }
+            return behaelter;
+        }
     }
 
     /// <summary>Der Käfig muss das Programm selbst lesen dürfen, sonst startet es nicht. Mehr nicht.</summary>

@@ -73,6 +73,11 @@ jobs:
           # Drei Programme gleichzeitig, wie bei mehreren KI-Sitzungen.
           for i in 1 2 3; do (c=0; aus/pruefung/pruefung.exe datei > "d$i.txt" 2>&1 || c=$?; echo "Fehler: $c" >> "d$i.txt") & done; wait
           cat d1.txt; grep -H "FEHLER\|^Fehler" d?.txt; [ "$(grep -c '^Fehler: 0' d1.txt d2.txt d3.txt | grep -c ':1$')" = 3 ]
+      - name: Viele Dateien gleichzeitig
+        if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
+        run: |
+          for i in 1 2 3 4; do (aus/pruefung/pruefung.exe viele > "v$i.txt" 2>&1 || true) & done; wait
+          cat v?.txt; [ "$(cat v?.txt | grep -c '^100 von 100')" = 4 ]
       - name: Als gewöhnlicher Nutzer ohne Verwalterrechte
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         timeout-minutes: 4
