@@ -114,8 +114,10 @@ static class Kaefig
     static unsafe bool Vorrang(SafeFileHandle job, uint klasse)
     {
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION g = default;
-        g.Basic.LimitFlags = 0x2000 | 0x0020;
+        // Zusammen höchstens 2 GB: Eine Seite, die nur Speicher sammelt, hielt sonst einen PC mit 8 GB an.
+        g.Basic.LimitFlags = 0x2000 | 0x0020 | 0x0200;
         g.Basic.PriorityClass = klasse;
+        g.JobMemoryLimit = 2_000_000_000;
         return SetInformationJobObject(job, 9, &g, (uint)sizeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION));
     }
 

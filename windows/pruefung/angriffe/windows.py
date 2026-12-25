@@ -49,5 +49,7 @@ alt=os.path.join(tmp,"evel-web-angriff1"); subprocess.run(["cmd","/c","mklink","
 alt2=os.path.join(tmp,"evel-web-angriff2"); os.mkdir(alt2); subprocess.run(["cmd","/c","mklink","/J",os.path.join(alt2,"drin"),wichtig],capture_output=True); open(os.path.join(alt2,"rest.txt"),"w").write("x")
 pruefe(os.path.exists(os.path.join(alt,"bleib.txt")) and os.path.exists(os.path.join(alt2,"drin","bleib.txt")),"Verknüpfungen angelegt")
 subprocess.run(["powershell","-NoProfile","-Command",f"foreach($p in '{alt}','{alt2}'){{(Get-Item -LiteralPath $p -Force).CreationTimeUtc=(Get-Date).AddDays(-2)}}"],capture_output=True)
-web(G+"/probe"); time.sleep(2); pruefe(open(os.path.join(wichtig,"bleib.txt")).read()=="Tee","Datei hinter der Verknüpfung ist noch da"); pruefe(not os.path.exists(alt2),"alter Zwischenordner ist weg")
+print("       Alter:",[round((time.time()-os.stat(x).st_ctime)/3600) for x in (alt,alt2)],"Stunden")
+r=subprocess.run([N,"web",G+"/probe"],capture_output=True,env=UM,timeout=60).stdout.decode("utf-8","replace"); print("      ",[z for z in r.splitlines() if z.startswith("  ")],"danach:",sorted(os.path.basename(x) for x in __import__("glob").glob(os.path.join(tmp,"evel-web-*"))))
+pruefe(open(os.path.join(wichtig,"bleib.txt")).read()=="Tee","Datei hinter der Verknüpfung ist noch da"); pruefe(not os.path.exists(alt2),"alter Zwischenordner ist weg")
 print("schlecht:",schlecht); sys.exit(1 if schlecht else 0)

@@ -163,7 +163,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
             // Auch ein beendeter Prozess hält seine Dateien noch, bis Windows ihn ganz abgeräumt hat. Auf einem ausgelasteten PC dauert das.
             for (var i = 0; i < 600; i++) try { Directory.Delete(ordner, true); break; } catch (Exception x) { if (i == 599) Melde($"bleibt liegen: {ordner} {x.Message}"); await Task.Delay(100); }
             // Reste früherer Läufe, etwa nach einem Stromausfall.
-            foreach (var alt in Directory.EnumerateDirectories(Path.GetTempPath(), "evel-web-*").Where(o => Directory.GetCreationTimeUtc(o) < DateTime.UtcNow.AddHours(-1))) try { Directory.Delete(alt, true); } catch (Exception) { }
+            foreach (var alt in Directory.EnumerateDirectories(Path.GetTempPath(), "evel-web-*").Where(o => Directory.GetCreationTimeUtc(o) < DateTime.UtcNow.AddHours(-1))) try { Directory.Delete(alt, true); } catch (Exception x) { Melde($"alter Rest bleibt: {alt} {x.Message}"); }
         }
     }
 

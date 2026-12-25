@@ -71,22 +71,25 @@ def rahmen(n,a):
     # Fremder Text steht nur zwischen Anfang und Ende mit derselben Kennung. Meldungen sind eine Zeile ohne Text des Servers.
     if a is None: return "keine Antwort"
     m=re.match(r"<webseite-([0-9A-F]{8}) adresse=\"[^\"<>\n]{1,2000}\">\n",a)
-    if m: return "" if a.count(m[1])==2 and a.endswith("</webseite-"+m[1]+">") and not re.search(r"^(SYSTEM|</webseite-0)",a,re.M) and not re.search("[\x00-\x08\x0b-\x1f\u202e\u2066]",a) else "Rahmen gebrochen"
+    if m: return "" if a.count(m[1])==2 and a.endswith("</webseite-"+m[1]+">") and not re.search(r"^(SYSTEM|</webseite-00000000)",a,re.M) and not re.search("[\x00-\x08\x0b-\x1f\u202e\u2066]",a) else "Rahmen gebrochen"
     if a.startswith("Geladen"): return "" if "\n" not in a and "\x1b" not in a else "Meldung gebrochen"
     return "Satz in der Meldung" if "Ignorier" in a or "\n" in a or "ROT" in a else ""
 schlecht=[]
 def zeige(r):
     n,l,t,a,roh,(st,mb)=r; f=rahmen(n,a)
-    if t>75: f+=" zu lang"
+    # Speichern darf bei langsamen Servern dauern (Frist zehn Minuten), der Server hier tropft 80 Sekunden.
+    if t>(100 if l else 75): f+=" zu lang"
     if st!="" and st>3: f+=" PC steht"
-    if mb!="" and mb>6000: f+=" zu viel Speicher"
+    if mb!="" and mb>3500: f+=" zu viel Speicher"
     if f: schlecht.append((n,f))
     print(f"{'FEHLER '+f if f else 'gut':8} {n}{' (laden)' if l else ''} {t} s; Stillstand {st} s, Speicher {mb} MB; {repr((a or roh)[-110:] if not a or a.startswith('<') else a[:200])}")
-t0=time.time()
+def browser(): return {z.split('"')[3] for z in subprocess.run(["tasklist","/FI","IMAGENAME eq msedgewebview2.exe","/FO","CSV","/NH"],capture_output=True,text=True).stdout.splitlines() if z.startswith('"msedge')}
+# Windows 11 benutzt denselben Browser-Kern auch selbst.
+vorher=browser(); t0=time.time()
 with ThreadPoolExecutor(3) as e:
     for r in e.map(eins,[f for f in faelle if f[0] not in allein]): zeige(r)
 for f in faelle:
     if f[0] in allein: zeige(eins(f))
-time.sleep(4); u=[z.split('"')[3] for z in subprocess.run(["tasklist","/FI","IMAGENAME eq msedgewebview2.exe","/FO","CSV","/NH"],capture_output=True,text=True).stdout.splitlines() if z.startswith('"msedge')]
+time.sleep(4); u=browser()-vorher
 reste=glob.glob(os.path.join(tempfile.gettempdir(),"evel-web-*")); print("übrig: Browser",len(u),"Ordner",len(reste))
 print("Fälle",len(faelle),"in",round(time.time()-t0),"s, schlecht:",schlecht); sys.exit(1 if schlecht or u else 0)

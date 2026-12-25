@@ -70,10 +70,12 @@ static class Ablage
         {
             // Platz für die Nummer lassen, sonst fällt sie bei langen Namen dem Kürzen zum Opfer.
             var ziel = Path.Combine(ordner, i == 1 ? voll : $"{stamm[..Seite.Schnitt(stamm, Math.Max(1, 109 - endung.Length))]} {i}{endung}");
+            // Zeigt eine Verknüpfung ins Leere, legte CreateNew die Datei an deren Ziel an.
+            if (new FileInfo(ziel).LinkTarget is not null) continue;
             FileStream datei;
-            // CreateNew folgt keiner alten oder fremden Datei und überschreibt sie nicht.
+            // CreateNew überschreibt keine vorhandene Datei.
             try { datei = new FileStream(ziel, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite); }
-            catch (IOException) when (Path.Exists(ziel) || new FileInfo(ziel).LinkTarget is not null) { continue; }
+            catch (IOException) when (Path.Exists(ziel)) { continue; }
             try
             {
                 using (datei)

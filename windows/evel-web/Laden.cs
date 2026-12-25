@@ -83,7 +83,7 @@ static class Laden
         catch (OperationCanceledException) { throw new LeseFehler(ende.IsCancellationRequested ? Grund.Abgebrochen : Grund.Frist); }
         catch (HttpRequestException e) when (e.InnerException is LeseFehler innen) { throw innen; }
         catch (HttpRequestException e) when (e.HttpRequestError == HttpRequestError.SecureConnectionError) { throw new LeseFehler(Grund.Zertifikat); }
-        catch (Exception e) when (e is HttpRequestException or IOException or SocketException or InvalidDataException) { throw new LeseFehler(Grund.Gescheitert, T("keine Verbindung.", "no connection.")); }
+        catch (Exception e) when (e is HttpRequestException or IOException or SocketException or InvalidDataException or UriFormatException) { throw new LeseFehler(Grund.Gescheitert, T("keine Verbindung.", "no connection.")); }
     }
 
     /// <summary>Liest eine Datei. Die Adresse ist schon geprüft.</summary>
