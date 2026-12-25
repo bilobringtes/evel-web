@@ -26,11 +26,13 @@ nonisolated enum Stellen {
         // Überschriften zählen doppelt.
         var tfs: [[Double]] = []
         var lens: [Double] = []
+        var pfad = "", imPfad: [String] = []
         for b in bl {
             var tf = [Double](repeating: 0, count: terme.count)
             let koerper = woerter(b.text)
             for w in koerper { for (i, g) in passend(w) { tf[i] += g } }
-            for w in woerter(b.pfad) { for (i, g) in passend(w) { tf[i] += 2 * g } }
+            if b.pfad != pfad { (pfad, imPfad) = (b.pfad, woerter(b.pfad)) }
+            for w in imPfad { for (i, g) in passend(w) { tf[i] += 2 * g } }
             tfs.append(tf)
             lens.append(Double(max(koerper.count, 1)))
         }
@@ -138,7 +140,8 @@ nonisolated enum Stellen {
             if !code, let u = ueberschrift(t) {
                 schliessen()
                 while let l = stapel.last, l.0 >= u.0 { stapel.removeLast() }
-                stapel.append(u)
+                // Eine riesige Überschrift zählte sonst bei jedem Abschnitt mit und hielte die Suche auf.
+                stapel.append((u.0, String(u.1.prefix(200))))
                 pfad = stapel.map { $0.1 }.filter { !$0.isEmpty }.joined(separator: " › ")
             }
             if let s = start, b - s > 2000 { schliessen() }

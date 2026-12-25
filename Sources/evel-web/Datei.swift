@@ -218,7 +218,8 @@ nonisolated enum Datei {
         return inhalt
     }
 
-    private static func belegt(_ pid: pid_t) -> UInt64 {
+    /// Arbeitsspeicher eines Prozesses in Bytes, 0 wenn nicht lesbar.
+    static func belegt(_ pid: pid_t) -> UInt64 {
         var nutzung = rusage_info_v2()
         let ergebnis = withUnsafeMutablePointer(to: &nutzung) { zeiger in
             zeiger.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V2, $0) }

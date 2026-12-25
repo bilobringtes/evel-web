@@ -338,7 +338,8 @@ nonisolated final class FileLoader: NSObject, URLSessionTaskDelegate {
         let file = try await Datei.abgeschottet(data)
         guard !file.text.allSatisfy(\.isWhitespace) else { throw WebPageError.empty }
         let title = file.titel?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return WebPage(url: response.url ?? url, title: title.isEmpty ? response.suggestedFilename ?? url.lastPathComponent : title, text: file.text, notes: file.hinweise)
+        // Ein ehrlicher Leser schickt höchstens drei Hinweise, ein übernommener könnte Millionen schicken.
+        return WebPage(url: response.url ?? url, title: title.isEmpty ? response.suggestedFilename ?? url.lastPathComponent : title, text: file.text, notes: Array(file.hinweise.prefix(3)))
     }
 
     /// Legt die Datei im Ordner „Downloads/EVEL Web“ ab. Sie wird nie geöffnet.
@@ -439,6 +440,7 @@ final class WebPageReader: NSObject, WKNavigationDelegate {
     private var file: URL?
     private var isCutOff = false
     private var isRead = false
+    private var isTooBig = false
     private var obeysRobots = false
     /// Warum eine weitere Adresse gesperrt blieb, zu der die Seite nach dem Laden wollte.
     private var refusal: WebPageError?
@@ -475,11 +477,16 @@ final class WebPageReader: NSObject, WKNavigationDelegate {
         defer {
             reader.webView.navigationDelegate = nil
             reader.webView.stopLoading()
-            // Der Prozess einer Seite in einer Endlosschleife liefe sonst unter Volllast weiter, solange dieses Programm offen ist. Auch dieser Schalter ist
-            // nicht dokumentiert.
-            let kill = NSSelectorFromString("_killWebContentProcessAndResetState")
-            if !reader.isRead, reader.webView.responds(to: kill) { reader.webView.perform(kill) }
+            // Der Prozess einer Seite in einer Endlosschleife liefe sonst unter Volllast weiter, solange dieses Programm offen ist.
+            if !reader.isRead { reader.killProcess() }
         }
+        let watch = _Concurrency.Task { @MainActor in
+            while reader.usedMemory < maxMemory { try await _Concurrency.Task.sleep(nanoseconds: 50_000_000) }
+            reader.isTooBig = true
+            reader.finish(.failure(tooBig))
+            reader.killProcess()
+        }
+        defer { watch.cancel() }
         let limit = _Concurrency.Task { @MainActor in
             try await _Concurrency.Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
             // Die Seite selbst ist da und nur ein Teil lädt noch: dann gilt, was da ist.
@@ -502,9 +509,28 @@ final class WebPageReader: NSObject, WKNavigationDelegate {
                 throw _Concurrency.Task.isCancelled ? WebPageError.cancelled : Self.readable(error)
             }
         }
-        let page = try await reader.page(withLinks: withLinks)
-        reader.isRead = true
-        return page
+        do {
+            let page = try await reader.page(withLinks: withLinks)
+            reader.isRead = true
+            return page
+        } catch { throw reader.isTooBig ? tooBig : error }
+    }
+
+    /// So viel Arbeitsspeicher darf eine Seite belegen, sonst könnte sie den ganzen Mac ausbremsen.
+    // shortcut: Geprüft wird alle 50 ms, eine sehr schnelle Seite kommt kurz darüber. macOS bietet für fremde Prozesse keine feste Grenze. In der App-Sandbox
+    // ist der Verbrauch vielleicht nicht lesbar, dann gilt keine Grenze.
+    static var maxMemory = Datei.speicher
+    private static let tooBig = WebPageError.failed("Sie braucht zu viel Arbeitsspeicher.")
+
+    /// Auch dieser Name und der nächste sind nicht dokumentiert.
+    private var usedMemory: UInt64 {
+        guard webView.responds(to: NSSelectorFromString("_webProcessIdentifier")), let pid = webView.value(forKey: "_webProcessIdentifier") as? pid_t, pid > 0 else { return 0 }
+        return Datei.belegt(pid)
+    }
+
+    private func killProcess() {
+        let kill = NSSelectorFromString("_killWebContentProcessAndResetState")
+        if webView.responds(to: kill) { webView.perform(kill) }
     }
 
     private func finished() async throws {
