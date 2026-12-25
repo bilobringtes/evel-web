@@ -35,6 +35,15 @@ switch (args[0])
         return 0;
 
     case "regeln": return await Faelle.Regeln();
+    case "luecken":
+        foreach (var f in Directory.GetFiles(args[1], "*.pdf"))
+            using (var d = PdfDocument.Open(f))
+            {
+                foreach (var l in new[] { 0.08, 0.1, 0.12, 0.15, 0.18, 0.22 }) File.WriteAllText($"{f}.{l * 100:00}.txt", string.Join("\n\n", d.GetPages().Select(p => Datei.Zeilen(p.Letters, l))));
+                File.WriteAllText(f + ".alt.txt", string.Join("\n\n", d.GetPages().Select(p => UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor.ContentOrderTextExtractor.GetText(p))));
+            }
+        return 0;
+
     case "seiten": return await Faelle.Seiten();
     case "office": return OfficeFaelle.Alle();
     case "mcp": return await Faelle.McpEnde(args[1]);

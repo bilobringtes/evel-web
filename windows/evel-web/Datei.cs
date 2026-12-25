@@ -6,7 +6,7 @@ using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
 using System.Text.Json;
 using UglyToad.PdfPig;
-using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
+using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Exceptions;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
@@ -185,6 +185,30 @@ static class Datei
         }
     }
 
+    /// <summary>Der Text einer Seite in der Reihenfolge der Datei. Viele PDFs speichern keine Leerzeichen, sondern rücken nur ein Stück weiter.</summary>
+    internal static string Zeilen(IEnumerable<Letter> buchstaben, double luecke = 0.15)
+    {
+        var s = new StringBuilder(); Letter? vor = null; var leer = false;
+        foreach (var b in buchstaben)
+        {
+            if (string.IsNullOrWhiteSpace(b.Value)) { leer = true; continue; }
+            if (vor is not null)
+            {
+                // Entlang der Schrift und quer dazu, damit auch gedrehter Text eine Zeile bleibt.
+                double x = vor.EndBaseLine.X - vor.StartBaseLine.X, y = vor.EndBaseLine.Y - vor.StartBaseLine.Y, lang = Math.Sqrt(x * x + y * y);
+                (x, y) = lang > 0 ? (x / lang, y / lang) : (1, 0);
+                double dx = b.StartBaseLine.X - vor.EndBaseLine.X, dy = b.StartBaseLine.Y - vor.EndBaseLine.Y, klein = Math.Min(vor.PointSize, b.PointSize);
+                double weiter = dx * x + dy * y, quer = Math.Abs(dx * y - dy * x);
+                if (quer > 0.9 * klein) s.Append('\n');
+                else if (leer || weiter > luecke * klein || weiter < -klein) s.Append(' ');
+            }
+            // Verbundene Buchstaben wie „ﬁ“ fände keine Suche.
+            foreach (var c in b.Value) if (c is >= '\ufb00' and <= '\ufb06') s.Append(c.ToString().Normalize(NormalizationForm.FormKC)); else s.Append(c);
+            (vor, leer) = (b, false);
+        }
+        return s.ToString();
+    }
+
     static Roh Pdf(byte[] daten, MemoryStream punkte)
     {
         using var dokument = PdfDocument.Open(daten);
@@ -196,7 +220,7 @@ static class Datei
             try
             {
                 var seite = dokument.GetPage(nummer);
-                text = ContentOrderTextExtractor.GetText(seite).Trim();
+                text = Zeilen(seite.Letters).Trim();
                 // Fast kein Text: vermutlich eingescannt, vielleicht mit gedruckter Seitenzahl. Dann steckt die Seite in ihrem größten Bild.
                 // shortcut: Besteht eine Seite aus mehreren Streifen oder nur aus Linien, bleibt sie leer und wird gemeldet; erweitern, wenn das oft vorkommt.
                 if (text.Length < 20 && seite.GetImages().MaxBy(b => (long)b.WidthInSamples * b.HeightInSamples) is { } bild)
