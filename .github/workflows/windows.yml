@@ -52,7 +52,7 @@ jobs:
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: |
           aus/pruefung/pruefung.exe mcp aus/evel-web/evel-web.exe
-          EVEL_WEB_LANG=en aus/evel-web/evel-web.exe https://127.0.0.1/ | tee e.txt; grep -q 'your own network' e.txt
+          EVEL_WEB_LANG=en aus/evel-web/evel-web.exe https://127.0.0.1/ > e.txt || cat e.txt; grep -q 'your own network' e.txt
       - name: Proxy
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: |

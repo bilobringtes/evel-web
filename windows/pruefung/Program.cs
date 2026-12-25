@@ -79,7 +79,7 @@ switch (args[0])
         await Zeige("PDF", pdf.Build(), "Kamillentee zieht acht Minuten");
         using var bild = new Bitmap(1000, 200);
         using (var g = Graphics.FromImage(bild)) { g.Clear(Color.White); using var schrift = new Font("Arial", 40); g.DrawString("Kamillentee zieht acht Minuten", schrift, Brushes.Black, 20, 60); }
-        foreach (var art in new[] { ImageFormat.Png, ImageFormat.Jpeg, ImageFormat.Tiff, ImageFormat.Bmp })
+        foreach (var art in new[] { ImageFormat.Png, ImageFormat.Jpeg, ImageFormat.Tiff })
         {
             var m = new MemoryStream(); bild.Save(m, art);
             await Zeige(art.ToString(), m.ToArray(), "Kamillentee");

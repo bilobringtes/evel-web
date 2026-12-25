@@ -327,6 +327,7 @@ static class Faelle
                 foreach (var (ziel, soll) in new[] { ("https://8.8.8.8/zu/a", Grund.Verboten), ("http://8.8.8.8/auf", Grund.Ungesichert), ("http://192.168.178.1/", Grund.EigenesNetz), ("https://192.168.178.1/", Grund.EigenesNetz), ("https://localhost/", Grund.EigenesNetz) })
                 {
                     var r = await Lies($"<title>Tee</title><script>location = '{ziel}'</script><p>Tee</p>", regeln: true);
+                    Console.WriteLine($"       {ziel} {r.Zeit:0.0} s");
                     Pruefe(r.F?.Grund == soll, $"Umleitung auf {ziel}: {r.F?.Message} {r.S?.Text}");
                 }
             }),
@@ -345,7 +346,9 @@ static class Faelle
             Console.WriteLine($"       {t.Name} {uhr.Elapsed.TotalSeconds:0.0} s");
         });
         await Browser.Aufgeraeumt();
-        Pruefe(!Directory.EnumerateDirectories(Path.GetTempPath(), "evel-web-*").Any(), "Zwischenordner bleiben liegen");
+        var rest = Directory.EnumerateDirectories(Path.GetTempPath(), "evel-web-*").ToList();
+        Pruefe(rest.Count == 0, $"Zwischenordner bleiben liegen: {rest.Count}, {string.Join(" ", rest.SelectMany(o => Directory.EnumerateFiles(o, "*", SearchOption.AllDirectories).Take(6).Prepend(o)))}");
+        for (var i = 0; i < 4; i++) { var r = await Lies($"<title>Tee</title><p>{fuell}</p>"); Console.WriteLine($"       eine Seite allein: {r.Zeit:0.00} s"); }
         return Pruefer.Ende("Seiten im Browser");
     }
 }

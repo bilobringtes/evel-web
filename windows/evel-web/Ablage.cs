@@ -40,7 +40,7 @@ static class Ablage
             Art.Pdf => (new[] { "pdf" }, "pdf"),
             Art.Rtf => (new[] { "rtf" }, "rtf"),
             Art.Text => (new[] { "txt", "md", "csv", "tsv", "json" }, "txt"),
-            Art.Bild => (new[] { "png", "jpg", "jpeg", "gif", "tif", "tiff", "webp", "heic", "avif", "bmp" }, "png"),
+            Art.Bild => (new[] { "png", "jpg", "jpeg", "gif", "tif", "tiff", "webp", "heic", "avif" }, "png"),
             // Dieselben Anfänge haben auch Archive und Installationspakete.
             Art.Office => (new[] { "docx", "xlsx", "pptx" }, null),
             Art.AltesOffice => (new[] { "doc", "xls", "ppt" }, (string?)null),
