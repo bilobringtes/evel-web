@@ -69,14 +69,11 @@ static class Kaefig
     /// als anderen Programmen, und zwei Endlosschleifen hielten so einen PC mit zwei Kernen an. Stirbt dieses Programm, sterben sie mit.
     /// Muss geschehen, bevor der Browser Helfer startet: Die erben die Gruppe, lassen sich nachträglich aber nicht mehr aufnehmen.
     /// </summary>
-    public static unsafe SafeFileHandle GruppeFuerBrowser(uint browser)
+    public static SafeFileHandle GruppeFuerBrowser(uint browser)
     {
         var job = CreateJobObjectW(0, null);
         if (job.IsInvalid) throw new Win32Exception();
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION g = default;
-        g.Basic.LimitFlags = 0x2000 | 0x0020;
-        g.Basic.PriorityClass = 0x4000; // BELOW_NORMAL_PRIORITY_CLASS
-        if (!SetInformationJobObject(job, 9, &g, (uint)sizeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION))) throw new Win32Exception();
+        if (!Vorrang(job, 0x4000)) throw new Win32Exception(); // BELOW_NORMAL_PRIORITY_CLASS
         using var p = OpenProcess(0x0101, false, browser);
         if (!AssignProcessToJobObject(job, p)) throw new Win32Exception();
         return job;
@@ -94,7 +91,21 @@ static class Kaefig
         return gefunden;
     }
 
-    public static void Beende(SafeFileHandle gruppe) { TerminateJobObject(gruppe, 1); gruppe.Dispose(); }
+    static unsafe bool Vorrang(SafeFileHandle job, uint klasse)
+    {
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION g = default;
+        g.Basic.LimitFlags = 0x2000 | 0x0020;
+        g.Basic.PriorityClass = klasse;
+        return SetInformationJobObject(job, 9, &g, (uint)sizeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION));
+    }
+
+    public static void Beende(SafeFileHandle gruppe)
+    {
+        // Auch das Sterben braucht Rechenzeit. Mit niedrigem Vorrang zöge es sich auf einem ausgelasteten PC hin.
+        Vorrang(gruppe, 0x0020); // NORMAL_PRIORITY_CLASS
+        TerminateJobObject(gruppe, 1);
+        gruppe.Dispose();
+    }
 
     static unsafe SafeFileHandle Gruppe()
     {

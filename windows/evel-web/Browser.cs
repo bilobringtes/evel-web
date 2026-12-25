@@ -23,8 +23,8 @@ static class Browser
     /// <summary>Alle Browser sind beendet und ihre Zwischenordner weg.</summary>
     public static async Task Aufgeraeumt()
     {
-        // Hängt ein Browser, soll das Programm trotzdem enden.
-        try { await Task.WhenAll(offen.Keys).WaitAsync(TimeSpan.FromSeconds(25)); } catch (TimeoutException) { }
+        // Das Ende des Programms soll nicht lange warten. Mit ihm sterben die Browser, und was liegen bleibt, räumt ein späterer Lauf weg.
+        try { await Task.WhenAll(offen.Keys).WaitAsync(TimeSpan.FromSeconds(5)); } catch (TimeoutException) { }
     }
 
     public static async Task<Seite> Lies(string text, bool mitLinks = false, CancellationToken ende = default)
@@ -161,7 +161,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
             try { fenster?.Close(); } catch (Exception) { }
             if (gruppe is not null) Kaefig.Beende(gruppe);
             // Auch ein beendeter Prozess hält seine Dateien noch, bis Windows ihn ganz abgeräumt hat. Auf einem ausgelasteten PC dauert das.
-            for (var i = 0; i < 200; i++) try { Directory.Delete(ordner, true); break; } catch (Exception x) { if (i == 199) Melde($"bleibt liegen: {ordner} {x.Message}"); await Task.Delay(100); }
+            for (var i = 0; i < 600; i++) try { Directory.Delete(ordner, true); break; } catch (Exception x) { if (i == 599) Melde($"bleibt liegen: {ordner} {x.Message}"); await Task.Delay(100); }
             // Reste früherer Läufe, etwa nach einem Stromausfall.
             foreach (var alt in Directory.EnumerateDirectories(Path.GetTempPath(), "evel-web-*").Where(o => Directory.GetCreationTimeUtc(o) < DateTime.UtcNow.AddHours(-1))) try { Directory.Delete(alt, true); } catch (Exception) { }
         }

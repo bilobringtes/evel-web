@@ -360,13 +360,15 @@ static class Faelle
         stillstand = 0;
         await Task.WhenAll(Enumerable.Range(0, Environment.ProcessorCount).Select(_ => Lies("<title>Tee</title><p>Tee</p><script>setTimeout(() => { for (;;); }, 200)</script>")));
         Pruefe(stillstand < 3, $"Endlosschleifen halten den PC {stillstand:0.0} s an"); Console.WriteLine($"       längster Stillstand bei {Environment.ProcessorCount} Endlosschleifen: {stillstand:0.0} s");
-        await Browser.Aufgeraeumt();
-        var rest = Directory.EnumerateDirectories(Path.GetTempPath(), "evel-web-*").ToList();
+        var warten = Stopwatch.StartNew(); List<string> rest;
+        do { await Browser.Aufgeraeumt(); rest = [.. Directory.EnumerateDirectories(Path.GetTempPath(), "evel-web-*")]; } while (rest.Count > 0 && warten.Elapsed.TotalSeconds < 40);
+        Console.WriteLine($"       aufgeräumt nach {warten.Elapsed.TotalSeconds:0.0} s");
         Pruefe(rest.Count == 0, $"Zwischenordner bleiben liegen: {rest.Count}, {string.Join(" ", rest.SelectMany(o => Directory.EnumerateFiles(o, "*", SearchOption.AllDirectories).Take(6).Prepend(o)))}");
         for (var i = 0; i < 4; i++) { var r = await Lies($"<title>Tee</title><p>{fuell}</p>"); Pruefe(r.S is not null && r.Zeit < 5, "eine Seite allein ist zu langsam"); Console.WriteLine($"       eine Seite allein: {r.Zeit:0.00} s"); }
         // Allein gemessen: Neben anderen Seiten zählte die Last des PCs mit.
         var ab = await Lies("<title>Tee</title><p>Anmelden</p><script>clearTimeout(setTimeout(() => {}, 9000))</script>");
         Pruefe(ab.Zeit < 8, $"abgebrochener Zeitgeber hält auf: {ab.Zeit:0.0} s"); Console.WriteLine($"       abgebrochener Zeitgeber allein: {ab.Zeit:0.00} s");
+        await Browser.Aufgeraeumt();
         return Pruefer.Ende("Seiten im Browser");
     }
 }
