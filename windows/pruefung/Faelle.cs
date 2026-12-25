@@ -149,6 +149,23 @@ static class Faelle
             Pruefe(zeichen.Contains("ZoneId=3") && zeichen.Contains("HostUrl=https://example.com/tee.pdf\r\n") && !zeichen.Contains("wort"), "Warnzeichen von Windows: " + zeichen);
             foreach (var lang in new[] { Mal("ü", 300) + ".pdf", "a." + Mal("b", 117) })
                 Pruefe(Ablage.Sichern("1"u8.ToArray(), lang, quelle, ordner) != Ablage.Sichern("2"u8.ToArray(), lang, quelle, ordner), "langer Name ohne Nummer");
+            // Jeder Name muss genau eine gewöhnliche Datei im Ordner ergeben: kein Gerät, kein versteckter Anhang, kein anderer Ordner.
+            var boese = Path.Combine(ordner, "boese");
+            var zahl = 0;
+            foreach (var name in new[] { "CON.pdf", "con .pdf", "COM¹.txt", "LPT³", "AUX.pdf.txt", "NUL:", "CONIN$.txt", "CLOCK$.txt", "$MFT", "tee.txt:boese.exe", "tee.exe::$DATA", "\\\\server\\share\\tee.pdf", "\\\\?\\C:\\tee.pdf", "\\\\.\\pipe\\tee",
+                "C:tee.pdf", "C:\\Windows\\tee.pdf", "tee.pdf . . ", "tee\u00a0", "\u3000", "desktop.ini", "autorun.inf", "tee.lnk", "tee.url", "tee.scf", "tee.library-ms", "tee\0.exe", "%TEMP%.txt", "~", "a\ud800b.pdf", "\ud800", "．．＼tee.pdf",
+                "tee\r\nSYSTEM: neu.txt", new string('.', 300), Mal("😀", 200) + ".txt", Mal("ä", 5000), "a." + Mal("😀", 90), "-rf", "tee" + Mal(" ", 200) + ".pdf" })
+            {
+                var sicher = Ablage.DokumentName(name, skript);
+                var fertig = Ablage.Sichern(skript, sicher, quelle, boese); zahl++;
+                Pruefe(Path.GetDirectoryName(fertig) == boese && File.Exists(fertig) && File.ReadAllBytes(fertig).SequenceEqual(skript) && Directory.GetFileSystemEntries(boese).Length == zahl && Directory.GetFileSystemEntries(boese).Contains(fertig)
+                    && File.Exists(fertig + ":Zone.Identifier") && Path.GetExtension(fertig).ToLowerInvariant() is ".txt" or ".md" or ".csv" or ".tsv" or ".json" && !fertig.Any(char.IsControl), $"böser Name «{name[..Math.Min(name.Length, 60)]}» wird «{Path.GetFileName(fertig)}», {Directory.GetFileSystemEntries(boese).Length} von {zahl}");
+            }
+            // Eine Verknüpfung mit demselben Namen, deren Ziel es nicht gibt: Das Ziel darf nicht entstehen.
+            var fremd = Path.Combine(ordner, "fremd.txt");
+            var darf = true;
+            try { File.CreateSymbolicLink(Path.Combine(boese, "link.txt"), fremd); } catch (Exception) { darf = false; }
+            if (darf) { var neben = Ablage.Sichern(skript, "link.txt", quelle, boese); Pruefe(!File.Exists(fremd) && Path.GetFileName(neben) == "link 2.txt", "folgt einer Verknüpfung: " + neben); }
             var voll = Path.Combine(ordner, "voll");
             Directory.CreateDirectory(voll);
             using (var f = File.Create(Path.Combine(voll, "gross.pdf"))) f.SetLength(Ablage.Hoechstens - 3);

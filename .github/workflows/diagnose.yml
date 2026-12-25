@@ -14,7 +14,7 @@ jobs:
           - { pc: windows-2025, rid: win-x64 }
           - { pc: windows-11-arm, rid: win-arm64 }
     runs-on: ${{ matrix.pc }}
-    timeout-minutes: 14
+    timeout-minutes: 20
     env:
       EVEL_WEB_LANG: de
       PYTHONUTF8: 1
@@ -29,10 +29,14 @@ jobs:
       - name: Bauen
         run: dotnet publish windows/pruefung -c Release -r ${{ matrix.rid }} --self-contained -o aus/pruefung --nologo -v q
       - name: Angriffe
-        timeout-minutes: 9
+        timeout-minutes: 15
         run: |
           mkdir erg
-          c=0; timeout 420 aus/pruefung/pruefung.exe dateien $GITHUB_RUN_NUMBER > erg/dateien.txt 2>&1 || c=$?; echo "Ende: $c" >> erg/dateien.txt
+          bash windows/pruefung/angriffe/zertifikat.sh "$PWD/zert"
+          aus/pruefung/pruefung.exe regeln > erg/regeln.txt 2>&1 || true
+          echo '127.0.0.1 gut.angriff.test heim.angriff.test' >> /c/Windows/System32/drivers/etc/hosts
+          c=0; timeout 120 python windows/pruefung/angriffe/umleitungen.py aus/pruefung/pruefung.exe zert frei > erg/frei.txt 2>&1 || c=$?; echo "Ende: $c" >> erg/frei.txt
+          for a in windows ueberlast; do c=0; timeout 400 python windows/pruefung/angriffe/$a.py aus/pruefung/pruefung.exe zert > erg/$a.txt 2>&1 || c=$?; echo "Ende: $c" >> erg/$a.txt; done
           tail -n 25 erg/*.txt
       - uses: actions/upload-artifact@v4
         if: always()

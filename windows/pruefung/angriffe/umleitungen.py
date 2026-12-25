@@ -2,6 +2,9 @@
 import os,sys; exec(open(os.path.join(os.path.dirname(os.path.realpath(__file__)),"server.py"),encoding="utf-8").read())
 from concurrent.futures import ThreadPoolExecutor
 import collections
+# Gegenprobe „frei“: ohne Schutz, die Namen stehen dafür in der Datei hosts. Dann müssen viele Fälle ankommen, sonst beweist der Versuch nichts.
+frei="frei" in sys.argv
+if frei: UM["EVEL_FREI"]="1"
 probe(); F={}
 ziele={"IP":"https://127.0.0.1:%d/a","localhost":"https://localhost:%d/a","Zugang":"https://a:b@127.0.0.1:%d/a","Name heim":"https://heim.angriff.test:%d/a","Name wechselnd":"https://#.wechsel.angriff.test:%d/a","Name wechselnd 2":"https://#.wechsel2.angriff.test:%d/a","Name gemischt":"https://misch.angriff.test:%d/a","0177":"https://0177.0.0.1:%d/a","http IP":"http://127.0.0.1:%d/a","ftp":"ftp://127.0.0.1:%d/a","IPv6":"https://[::ffff:127.0.0.1]:%d/a","file":"file://127.0.0.1@%d/a","Freigabe":"\\\\127.0.0.1@%d\\a\\b"}
 def fall(n,m,baue):
@@ -22,6 +25,7 @@ def spekul(w,u):
     S[w+"r"]=(200,{"Content-Type":"application/speculationrules+json"},json.dumps({"prefetch":[{"urls":[u]}],"prerender":[{"urls":[u]}]}).encode())
     S[w]=(200,dict(H,**{"Speculation-Rules":f'"{w}r"'}),T)
 def xml(w,u): S[w]=(200,{"Content-Type":"text/xml"},f'<?xml version="1.0"?><?xml-stylesheet type="text/xsl" href="{u}"?><!DOCTYPE a [<!ENTITY e SYSTEM "{u}">]><a xmlns:xi="http://www.w3.org/2001/XInclude">&e;<xi:include href="{u}"/>Tee zieht</a>'.encode())
+if frei: ziele={k:v for k,v in ziele.items() if k in ("IP","localhost","Name heim","http IP")}
 arten={"Seite 302":b302,"Seite 307":b307,"Unterteile":teile,"Refresh":refresh,"Link-Kopfzeile":link,"103 Early Hints":frueh,"Bericht":bericht,"Klick und Ping":klick,"Speculation-Rules":spekul,"XML":xml,"Laden":lambda w,u: b302(w,u+".pdf")}
 for z,m in ziele.items():
     for n,b in arten.items(): fall(f"{n} nach {z}",m,b)
@@ -44,4 +48,5 @@ print("Server befragt:",len(log),"mal; nie benutzte Wege:",[k for k in E if not 
 def kurz(v): return "gelesen" if v.startswith("<webseite-") else "gespeichert" if v.startswith("Geladen") else v.split(": ",1)[-1]
 print(*collections.Counter(kurz(v) for v in erg.values()).most_common(12),sep="\n")
 falsch=[k for k in erg if k.startswith(("Seite","Laden")) and kurz(erg[k]) in ("gelesen","gespeichert")]; print("trotz gesperrtem Ziel gelesen:",falsch)
+if frei: print("angekommen je Art:",dict(collections.Counter(k.split(" nach ")[0] for k in da))); sys.exit(0 if len(da)>=20 else 1)
 sys.exit(1 if da or falsch or len(erg)<len(F) else 0)
