@@ -29,9 +29,10 @@ static class Angriff
             {
                 int tcp = 0, udp = 0, rohr = 0, taste = 0; var laeuft = true;
                 _ = Task.Run(async () => { while (laeuft) { if (GetAsyncKeyState(0x87) != 0) taste++; await Task.Delay(5); } });
-                var t = new TcpListener(IPAddress.Loopback, 0); t.Start();
-                var port = ((IPEndPoint)t.LocalEndpoint).Port;
-                using var u = new UdpClient(new IPEndPoint(IPAddress.Loopback, port));
+                TcpListener t; UdpClient? frei = null; int port;
+                // Windows hält manche Nummern für UDP zurück, dann die nächste nehmen.
+                do { t = new TcpListener(IPAddress.Loopback, 0); t.Start(); port = ((IPEndPoint)t.LocalEndpoint).Port; try { frei = new UdpClient(new IPEndPoint(IPAddress.Loopback, port)); } catch (SocketException) { t.Stop(); } } while (frei is null);
+                using var u = frei;
                 _ = Task.Run(async () => { while (true) { (await t.AcceptTcpClientAsync()).Dispose(); Interlocked.Increment(ref tcp); } });
                 _ = Task.Run(async () => { while (true) { await u.ReceiveAsync(); Interlocked.Increment(ref udp); } });
                 var name = "evel-" + Guid.NewGuid().ToString("N");

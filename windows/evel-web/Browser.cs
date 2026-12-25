@@ -142,10 +142,23 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
         {
             // Erst wenn alle Prozesse des Browsers weg sind, lässt sich der Ordner löschen. Eine Seite in einer Endlosschleife liefe sonst weiter.
             var prozesse = new List<Process>();
-            try { foreach (var p in umgebung?.GetProcessInfos() ?? []) prozesse.Add(Process.GetProcessById(p.ProcessId)); } catch (Exception) { }
+            try
+            {
+                foreach (var i in umgebung?.GetProcessInfos() ?? [])
+                    try
+                    {
+                        var p = Process.GetProcessById(i.ProcessId);
+                        // Der offene Griff hält die Nummer fest. Windows vergibt sie sonst neu, und das Beenden träfe ein fremdes Programm.
+                        _ = p.SafeHandle;
+                        if (p.ProcessName.Equals("msedgewebview2", StringComparison.OrdinalIgnoreCase)) prozesse.Add(p);
+                    }
+                    // Einer ist schon weg: Die anderen zählen trotzdem.
+                    catch (Exception x) { Melde($"{i.Kind} {i.ProcessId}: {x.Message}"); }
+            }
+            catch (Exception x) { Melde("keine Prozessliste: " + x.Message); }
             try { fenster?.Close(); } catch (Exception) { }
             for (var i = 0; i < 20 && prozesse.Any(Laeuft); i++) await Task.Delay(50);
-            foreach (var p in prozesse.Where(Laeuft)) try { p.Kill(true); } catch (Exception) { }
+            foreach (var p in prozesse.Where(Laeuft)) try { p.Kill(true); } catch (Exception x) { Melde($"{p.Id} nicht zu beenden: {x.Message}"); }
             for (var i = 0; i < 50; i++) try { Directory.Delete(ordner, true); break; } catch (Exception x) { if (i == 49) Melde($"bleibt liegen: {ordner} noch da: {string.Join(',', prozesse.Where(Laeuft).Select(p => p.Id))} {x.Message}"); await Task.Delay(100); }
         }
     }

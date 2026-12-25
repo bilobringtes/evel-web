@@ -133,9 +133,7 @@ jobs:
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         timeout-minutes: 4
         run: |
-          python windows/pruefung/messen.py aus/evel-web/evel-web.exe
-          EVEL_SPUR=1 aus/pruefung/pruefung.exe lies https://modelcontextprotocol.io/docs/getting-started/intro
-          EVEL_SPUR=1 aus/pruefung/pruefung.exe lies https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf
+          mkdir t; python windows/pruefung/messen.py aus/evel-web/evel-web.exe t; [ -z "$(ls t)" ] || (tar cz t | base64 -w 2000 | sed 's/^/PDFTEXT /')
       - name: Gegenprobe ohne Schutz
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: python windows/pruefung/wege.py aus/pruefung/pruefung.exe html-frei 99
