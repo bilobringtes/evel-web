@@ -19,7 +19,7 @@ static class Laden
             // Hier und nicht vorher: So kann ein Name nach der Prüfung nicht mehr ins Heimnetz wechseln.
             var adressen = await Pruefe(wohin.DnsEndPoint.Host);
             var s = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-            try { await s.ConnectAsync(adressen, wohin.DnsEndPoint.Port, ende); return new NetworkStream(s, true); }
+            try { await s.ConnectAsync(Adressen.Wohin(adressen), wohin.DnsEndPoint.Port, ende); return new NetworkStream(s, true); }
             catch { s.Dispose(); throw; }
         },
     }) { Timeout = Timeout.InfiniteTimeSpan };

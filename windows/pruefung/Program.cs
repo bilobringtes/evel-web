@@ -29,6 +29,12 @@ switch (args[0])
         await Browser.Aufgeraeumt();
         return 0;
 
+    // Wie das fertige Programm, aber mit erfundenen Namen. Je Adresse eine Zeile mit der ganzen Antwort als JSON.
+    case "web":
+        foreach (var e in args[1] == "--laden" ? [await Ausgabe.Lade(args[2])] : await Ausgabe.Lies(args[1..], false)) Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(e.Text));
+        await Browser.Aufgeraeumt();
+        return 0;
+
     case "lies":
         try { Console.WriteLine(string.Concat((await Browser.Lies(args[1])).Text.Take(200))); } catch (LeseFehler e) { Console.WriteLine(e.Message); }
         await Browser.Aufgeraeumt();

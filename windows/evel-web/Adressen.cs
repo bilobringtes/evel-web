@@ -5,7 +5,7 @@ using System.Net.Sockets;
 namespace EvelWeb;
 
 /// <summary>Welche Adressen öffentlich sind. Dieselben Regeln wie auf dem Mac (WebAddress in WebPageReader.swift).</summary>
-static class Adressen
+static partial class Adressen
 {
     /// <summary>"beispiel.de" und "http://…" werden zur gesicherten Adresse. Null: keine Internetadresse, oder sie enthält Zugangsdaten.</summary>
     public static Uri? Normal(string text)
@@ -34,13 +34,19 @@ static class Adressen
     public static async Task<IPAddress[]?> Oeffentliche(string name)
     {
         IPAddress[] alle;
-        try { alle = await Dns.GetHostAddressesAsync(name.Trim('[', ']')); }
+        try { alle = await Nachschlagen(name.Trim('[', ']')); }
         catch (SocketException) { return null; }
         catch (ArgumentException) { return null; }
         if (alle.Length == 0) return null;
         var eigene = EigeneNetze();
         return alle.All(a => IstOeffentlich(a) && !(a.AddressFamily == AddressFamily.InterNetworkV6 && eigene.Contains(Netz(a)))) ? alle : [];
     }
+
+#if !PRUEFUNG
+    // Das Prüfprogramm hat eigene Fassungen (pruefung/Namen.cs), damit ein Angriffsserver auf demselben PC öffentlich aussehen kann.
+    static Task<IPAddress[]> Nachschlagen(string name) => Dns.GetHostAddressesAsync(name);
+    public static IPAddress[] Wohin(IPAddress[] adressen) => adressen;
+#endif
 
     /// <summary>Unbekanntes gilt als nicht öffentlich.</summary>
     public static bool IstOeffentlich(IPAddress adresse) => IstOeffentlich(adresse.GetAddressBytes());
