@@ -9,6 +9,7 @@ namespace EvelWeb;
 /// <summary>Word, Excel und PowerPoint, auch kaputt und bösartig. Dieselben Fälle wie in OfficeTests.swift; alle Dateien entstehen hier.</summary>
 static class OfficeFaelle
 {
+    static void Pruefe(bool gut, string was) => Pruefer.Pruefe(gut, was);
     record Teil(string Name, byte[] Daten, int Art = 8, int Merkmale = 0);
     static byte[] U(string s) => Encoding.UTF8.GetBytes(s);
     static Teil Roh(string name, byte[] d) => new(name, d, 0);
