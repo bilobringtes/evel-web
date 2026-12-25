@@ -380,6 +380,11 @@ static class Faelle
         var warten = Stopwatch.StartNew(); List<string> rest;
         do { await Browser.Aufgeraeumt(); rest = [.. Directory.EnumerateDirectories(Path.GetTempPath(), "evel-web-*")]; } while (rest.Count > 0 && warten.Elapsed.TotalSeconds < 40);
         Console.WriteLine($"       aufgeräumt nach {warten.Elapsed.TotalSeconds:0.0} s");
+        foreach (var o in rest)
+        {
+            foreach (var x in Directory.EnumerateFileSystemEntries(o, "*", SearchOption.AllDirectories)) { string wie; try { if (File.Exists(x)) File.Delete(x); wie = "jetzt gelöscht oder Ordner"; } catch (Exception e) { wie = e.GetType().Name; } Console.WriteLine($"       {x[o.Length..]} von {File.GetLastWriteTime(x):HH:mm:ss}: {wie}, gehalten von {Halter.Von(x)}"); }
+            Console.WriteLine($"       Uhr {DateTime.Now:HH:mm:ss}, ich {Environment.ProcessId}, Browser: {Halter.Browser()}");
+        }
         Pruefe(rest.Count == 0, $"Zwischenordner bleiben liegen: {rest.Count}, {string.Join(" ", rest.SelectMany(o => Directory.EnumerateFiles(o, "*", SearchOption.AllDirectories).Take(6).Prepend(o)))}");
         for (var i = 0; i < 4; i++) { var r = await Lies($"<title>Tee</title><p>{fuell}</p>"); Pruefe(r.S is not null && r.Zeit < 5, "eine Seite allein ist zu langsam"); Console.WriteLine($"       eine Seite allein: {r.Zeit:0.00} s"); }
         // Allein gemessen: Neben anderen Seiten zählte die Last des PCs mit.

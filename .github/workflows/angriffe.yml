@@ -36,13 +36,15 @@ jobs:
           bash windows/pruefung/angriffe/zertifikat.sh "$PWD/zert"
           # Nur für die Gegenprobe: Ohne Schutz fragt der Browser Windows selbst nach den Namen.
           echo '127.0.0.1 gut.angriff.test heim.angriff.test' >> /c/Windows/System32/drivers/etc/hosts
-          gewollt() { case "$WAS" in *namen*|*regeln*|*umleitungen*|*frei*|*dateien*|*windows*|*ueberlast*) [[ "$WAS" == *"$1"* ]];; esac; }
+          gewollt() { case "$WAS" in *zwischenordner*|*namen*|*regeln*|*umleitungen*|*frei*|*dateien*|*windows*|*ueberlast*) [[ "$WAS" == *"$1"* ]];; esac; }
           laufe() { local n=$1 f=$2 c=0; shift 2; gewollt "$n" || return 0; timeout "$f" "$@" > "erg/$n.txt" 2>&1 || c=$?; echo "Ende: $c" >> "erg/$n.txt"; [ $c = 0 ] || schlecht=1; grep -v 'im Käfig:' "erg/$n.txt" | tail -n 40; }
           p="aus/pruefung/pruefung.exe"; a="windows/pruefung/angriffe"
           laufe namen 200 python $a/namen.py $p zert
           laufe regeln 60 $p regeln
           laufe umleitungen 300 python $a/umleitungen.py $p zert
           laufe frei 200 python $a/umleitungen.py $p zert frei
+          # Nur auf Wunsch: Bleibt nach vielen Seiten etwas liegen?
+          case "$WAS" in *zwischenordner*) for i in 1 2 3 4 5 6 7; do timeout 150 $p seiten > "erg/seiten$i.txt" 2>&1 || schlecht=1; grep -E 'aufgeräumt|FEHLER|gehalten|Browser:|bleibt' "erg/seiten$i.txt" || true; done; exit $schlecht;; esac
           laufe windows 400 python $a/windows.py $p zert
           laufe ueberlast 600 python $a/ueberlast.py $p zert
           laufe dateien 420 $p dateien $GITHUB_RUN_NUMBER
