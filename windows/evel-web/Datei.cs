@@ -46,7 +46,7 @@ static class Datei
         if (b.StartsWith("PK\u0003\u0004"u8)) return Art.Office;
         if (b.StartsWith<byte>([0xd0, 0xcf, 0x11, 0xe0])) return Art.AltesOffice;
         if (b.StartsWith("{\\rtf"u8)) return Art.Rtf;
-        if (b.StartsWith<byte>([0x89, 0x50, 0x4e, 0x47]) || b.StartsWith<byte>([0xff, 0xd8, 0xff]) || b.StartsWith("GIF8"u8) || b.StartsWith<byte>([0x49, 0x49, 0x2a, 0]) || b.StartsWith<byte>([0x4d, 0x4d, 0, 0x2a])
+        if (b.StartsWith<byte>([0x89, 0x50, 0x4e, 0x47]) || b.StartsWith<byte>([0xff, 0xd8, 0xff]) || b.StartsWith<byte>([0x49, 0x49, 0x2a, 0]) || b.StartsWith<byte>([0x4d, 0x4d, 0, 0x2a])
             || IstFremdesBild(b)) return Art.Bild;
         if (b.Length == 0 || b.IndexOf((byte)0) >= 0) return null;
         // Das letzte Zeichen kann mittendrin abgeschnitten sein.
@@ -56,8 +56,8 @@ static class Datei
         return null;
     }
 
-    /// <summary>WebP, HEIC und AVIF kennt der Bildleser im Käfig nicht.</summary>
-    static bool IstFremdesBild(ReadOnlySpan<byte> b) => b.StartsWith("RIFF"u8) && b.Length >= 12 && b[8..].StartsWith("WEBP"u8)
+    /// <summary>GIF, WebP, HEIC und AVIF öffnet der Bildleser im Käfig nicht.</summary>
+    static bool IstFremdesBild(ReadOnlySpan<byte> b) => b.StartsWith("GIF8"u8) || b.StartsWith("RIFF"u8) && b.Length >= 12 && b[8..].StartsWith("WEBP"u8)
         || b.Length >= 12 && b[4..].StartsWith("ftyp"u8) && Encoding.Latin1.GetString(b[8..12]) is "heic" or "heix" or "mif1" or "avif";
 
     // Außerhalb
@@ -70,7 +70,7 @@ static class Datei
             Fehler.Passwort => T("Die Datei ist mit einem Passwort geschützt.", "The file is protected with a password."),
             Fehler.ZuGross => T("Die Datei ist entpackt zu groß.", "The file is too large when unpacked."),
             Fehler.Unbekannt => T("Dieses Dateiformat kann EVEL Web nicht lesen.", "EVEL Web cannot read this file format."),
-            Fehler.Bildformat => T("HEIC-, AVIF- und WebP-Bilder kann EVEL Web auf Windows nicht lesen.", "EVEL Web cannot read HEIC, AVIF and WebP images on Windows."),
+            Fehler.Bildformat => T("GIF-, HEIC-, AVIF- und WebP-Bilder kann EVEL Web auf Windows nicht lesen.", "EVEL Web cannot read GIF, HEIC, AVIF and WebP images on Windows."),
             _ => T("Die Datei ist beschädigt.", "The file is damaged."),
         });
         var seiten = roh.Seiten;
@@ -147,7 +147,6 @@ static class Datei
     /// <summary>Datei auf der Eingabe; auf der Ausgabe die Länge der Angaben, die Angaben als JSON und die Bildpunkte.</summary>
     public static async Task ImKaefig()
     {
-        Kaefig.StirbSofort();
         var alles = new MemoryStream();
         await Console.OpenStandardInput().CopyToAsync(alles);
 #if PRUEFUNG
@@ -292,7 +291,6 @@ static class Datei
     /// <summary>Im zweiten Käfig: Bildpunkte auf der Eingabe, erkannter Text als JSON auf der Ausgabe.</summary>
     public static async Task ErkenneImKaefig()
     {
-        Kaefig.StirbSofort();
         using var ein = new BinaryReader(new BufferedStream(Console.OpenStandardInput()));
         var leser = OcrEngine.TryCreateFromUserProfileLanguages() ?? OcrEngine.AvailableRecognizerLanguages.Select(OcrEngine.TryCreateFromLanguage).FirstOrDefault(l => l is not null);
         if (leser is null) return;

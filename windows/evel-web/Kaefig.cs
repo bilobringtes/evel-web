@@ -30,6 +30,8 @@ static class Kaefig
         uhr.CancelAfter(frist);
         // Endet die Frist, stirbt der Käfig mit allem, was darin läuft.
         using var _ = uhr.Token.Register(() => TerminateJobObject(gruppe, 1));
+        using var fertig = new CancellationTokenSource();
+        var wache = Bewache(kind, gruppe, fertig.Token);
         var hinein = Task.Run(() => { try { schreiben.Write(eingabe); schreiben.Dispose(); } catch (IOException) { } });
         var antwort = await Task.Run(() =>
         {
@@ -38,14 +40,28 @@ static class Kaefig
             return alles.ToArray();
         });
         await hinein;
+        fertig.Cancel();
+        await wache;
         ende.ThrowIfCancellationRequested();
         if (uhr.IsCancellationRequested) throw new TimeoutException();
         return antwort;
     }
 
-    /// <summary>Im Käfig: Bei einem Absturz sofort enden. Sonst wartet Windows auf seine Fehlermeldung, die der Käfig nicht zulässt, und das Lesen dauert bis zur Frist.</summary>
-    public static void StirbSofort() => SetErrorMode(0x8003);
-    [DllImport("kernel32.dll")] static extern uint SetErrorMode(uint art);
+    /// <summary>Nach einem harten Absturz wartet Windows auf seine Fehlermeldung, die der Käfig nicht zulässt, und das Lesen dauerte bis zur Frist.
+    /// Ein ehrlicher Leser rechnet immer. Steht er zehn Sekunden still, ist er tot.</summary>
+    static async Task Bewache(SafeProcessHandle kind, SafeFileHandle gruppe, CancellationToken fertig)
+    {
+        long vorher = -1; var steht = 0;
+        while (steht < 20)
+        {
+            try { await Task.Delay(500, fertig); } catch (OperationCanceledException) { return; }
+            if (!GetProcessTimes(kind, out _, out _, out var kern, out var nutzer)) return;
+            steht = kern + nutzer == vorher ? steht + 1 : 0;
+            vorher = kern + nutzer;
+        }
+        TerminateJobObject(gruppe, 1);
+    }
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetProcessTimes(SafeProcessHandle prozess, out long anfang, out long ende, out long kern, out long nutzer);
 
     static SecurityIdentifier Behaelter()
     {
@@ -174,7 +190,8 @@ static class Kaefig
                 start.cb = (uint)sizeof(STARTUPINFOEX);
                 start.dwFlags = 0x100;
                 start.hStdInput = griffe[0];
-                start.hStdOutput = start.hStdError = griffe[1];
+                // Keine Leitung für Fehlermeldungen: Der Bildleser von Windows schriebe dort Warnungen zu JPEGs hinein, mitten in die Antwort.
+                start.hStdOutput = griffe[1];
                 start.lpDesktop = (nint)o;
                 start.lpAttributeList = liste;
                 var zeile = new StringBuilder($"\"{programm}\" {argumente}");

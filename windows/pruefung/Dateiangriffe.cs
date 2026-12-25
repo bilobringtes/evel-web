@@ -195,6 +195,7 @@ static class Dateiangriffe
         (string, byte[])[] muster = [("pdf", Pdf(wurzel, baum, blatt, ("", A("BT /F1 24 Tf 20 100 Td [(Acht) -180 (Minuten)] TJ ET q 9 0 0 9 0 0 cm /X Do Q")), schrift, ("/Type/XObject/Subtype/Image/Width 300/Height 60/BitsPerComponent 8/ColorSpace/DeviceRGB/Filter/DCTDecode", Bild(ImageFormat.Jpeg)))),
             ("gesperrt.pdf", Probe("gesperrt.pdf")), ("doc", Probe("tee.doc")), ("rtf", Probe("tee.rtf")), ("docx", OfficeFaelle.Beispiel("docx")), ("xlsx", OfficeFaelle.Beispiel("xlsx")), ("pptx", OfficeFaelle.Beispiel("pptx")),
             ("png", Bild(ImageFormat.Png)), ("jpg", Bild(ImageFormat.Jpeg)), ("gif", Bild(ImageFormat.Gif)), ("tif", Bild(ImageFormat.Tiff))];
+        try { using var g = Image.FromStream(new MemoryStream(Bild(ImageFormat.Gif))); Console.WriteLine($"  GIF außerhalb des Käfigs: {g.Width} × {g.Height}"); } catch (Exception e) { Console.WriteLine("  GIF außerhalb des Käfigs: " + e.Message); }
         uhr.Restart();
         Console.WriteLine("Beschädigte Dateien, Saat " + saat);
         await Viele(Enumerable.Range(0, 100_000).TakeWhile(_ => uhr.Elapsed.TotalSeconds < 60), 4, async i => { var (n, d) = muster[i % muster.Length]; await Eins($"{n} Nr. {i}", i < muster.Length ? d : Beschaedige(d, new Random(saat * 100_000 + i)), 60); });
