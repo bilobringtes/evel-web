@@ -147,7 +147,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
             // Erst wenn alle Prozesse des Browsers weg sind, lässt sich der Ordner löschen. Eine Seite in einer Endlosschleife liefe sonst weiter.
             if (prozess != 0) try { await beendet.Task.WaitAsync(TimeSpan.FromSeconds(3)); }
                 catch (TimeoutException) { try { using var p = Process.GetProcessById((int)prozess); p.Kill(true); } catch (Exception) { } }
-            for (var i = 0; i < 50; i++) try { Directory.Delete(ordner, true); break; } catch (Exception) { await Task.Delay(100); }
+            for (var i = 0; i < 50; i++) try { Directory.Delete(ordner, true); break; } catch (Exception x) { if (i == 49) Melde($"bleibt liegen: {ordner} beendet={beendet.Task.IsCompleted} {x.Message}"); await Task.Delay(100); }
         }
     }
 
@@ -167,10 +167,12 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
         await Rufe("Page.addScriptToEvaluateOnNewDocument", new { source = "if (window === window.top) {" + Skripte.Beobachte + "}", worldName = "evelweb" });
         await kern.AddScriptToExecuteOnDocumentCreatedAsync("if (window === window.top) {" + Skripte.Melde + "}").WaitAsync(skriptFrist);
         kern.WebResourceRequested += (_, a) =>
-            a.Response = html is not null && a.ResourceContext is not (CoreWebView2WebResourceContext.Media or CoreWebView2WebResourceContext.Font)
-                ? umgebung.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(html)), 200, "OK", "Content-Type: text/html; charset=utf-8")
+            a.Response = html is not null && html.StartsWith("302 ", StringComparison.Ordinal) && a.Request.Uri == adresse.AbsoluteUri
+                ? umgebung.CreateWebResourceResponse(null, 302, "Found", "Location: " + html[4..])
+                : html is not null && a.ResourceContext is not (CoreWebView2WebResourceContext.Media or CoreWebView2WebResourceContext.Font)
+                ? umgebung.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(html.StartsWith("302 ", StringComparison.Ordinal) ? "<title>Tee</title><p>Nach der Umleitung.</p>" : html)), 200, "OK", "Content-Type: text/html; charset=utf-8")
                 : umgebung.CreateWebResourceResponse(null, 403, "Forbidden", "");
-        if (html is not null) kern.AddWebResourceRequestedFilter(adresse.AbsoluteUri, CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
+        if (html is not null) kern.AddWebResourceRequestedFilter("https://example.com/*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
         if (Browser.OhneSchutz) { kern.NavigationStarting += (_, a) => nummer = a.NavigationId; return; }
 
         foreach (var art in new[] { CoreWebView2WebResourceContext.Media, CoreWebView2WebResourceContext.Font })
@@ -188,6 +190,12 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
 
     // Laden
 
+    /// <summary>Nur im Prüfprogramm: schreibt mit, was der Browser meldet, wenn EVEL_SPUR gesetzt ist.</summary>
+    [Conditional("PRUEFUNG")]
+    static void Melde(string was) => Console.WriteLine("       " + was);
+    [Conditional("PRUEFUNG")]
+    static void Spur(string was) { if (Environment.GetEnvironmentVariable("EVEL_SPUR") is not null) Console.WriteLine($"       {DateTime.Now:ss.fff} {was}"); }
+
     void Oeffne(string ziel)
     {
         (freigabe, nummer, inhaltDa) = (ziel, 0, false);
@@ -195,12 +203,14 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
         var vorige = geladen;
         geladen = Neu();
         vorige.TrySetResult();
+        Spur("öffne " + ziel);
         kern.Navigate(ziel);
     }
 
     /// <summary>Jede neue Adresse der Seite, auch nach einer Umleitung. Geöffnet wird sie erst, wenn sie geprüft ist.</summary>
     void Beginnt(object? _, CoreWebView2NavigationStartingEventArgs a)
     {
+        Spur($"beginnt {a.NavigationId} umgeleitet={a.IsRedirected} {a.Uri}");
         var ziel = Uri.TryCreate(a.Uri, UriKind.Absolute, out var u) ? u : null;
         var istNeuGeladen = ziel is not null && ziel.Scheme == "https" && ziel == aktuell && nummer != 0;
         if (!a.IsRedirected && (a.Uri == freigabe || istNeuGeladen || ziel is not null && freigabe is not null && ziel == new Uri(freigabe)))
@@ -227,6 +237,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
         }
         catch (LeseFehler x)
         {
+            Spur("abgelehnt: " + x.Message);
             ablehnung = x;
             if (warOffen) { if (!geladen.TrySetException(x)) (geladen = Neu()).SetException(x); }
         }
@@ -234,6 +245,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
 
     void Fertig(object? _, CoreWebView2NavigationCompletedEventArgs a)
     {
+        Spur($"fertig {a.NavigationId} gut={a.IsSuccess} {a.HttpStatusCode} {a.WebErrorStatus}, erwartet {nummer}");
         if (abgelehnt.Remove(a.NavigationId) || a.NavigationId != nummer) return;
         if (html is not null || datei is not null) geladen.TrySetResult();
         else if (a.HttpStatusCode >= 400) geladen.TrySetException(a.HttpStatusCode switch { 401 => new LeseFehler(Grund.Anmeldung), 429 => new(Grund.KeineLeser), var s => new(Grund.Status, status: s) });

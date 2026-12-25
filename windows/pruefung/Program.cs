@@ -29,6 +29,11 @@ switch (args[0])
         await Browser.Aufgeraeumt();
         return 0;
 
+    case "lies":
+        try { Console.WriteLine(string.Concat((await Browser.Lies(args[1])).Text.Take(200))); } catch (LeseFehler e) { Console.WriteLine(e.Message); }
+        await Browser.Aufgeraeumt();
+        return 0;
+
     case "regeln": return await Faelle.Regeln();
     case "seiten": return await Faelle.Seiten();
     case "office": return OfficeFaelle.Alle();

@@ -134,9 +134,8 @@ jobs:
         timeout-minutes: 4
         run: |
           python windows/pruefung/messen.py aus/evel-web/evel-web.exe
-          # Zum Vergleich: Kommt von hier aus überhaupt etwas an?
-          curl -sL -m 20 -o rki.html -w 'rki.de mit curl: %{http_code}, %{size_download} Bytes, %{time_total} s\n' https://www.rki.de/DE/Institut/institut-node.html || true
-          aus/evel-web/evel-web.exe https://www.rki.de/DE/Institut/institut-node.html | head -c 1500 || true
+          EVEL_SPUR=1 aus/pruefung/pruefung.exe lies https://modelcontextprotocol.io/docs/getting-started/intro
+          EVEL_SPUR=1 aus/pruefung/pruefung.exe lies https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf
       - name: Gegenprobe ohne Schutz
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: python windows/pruefung/wege.py aus/pruefung/pruefung.exe html-frei 99

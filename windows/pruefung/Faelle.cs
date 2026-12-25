@@ -321,6 +321,14 @@ static class Faelle
                 foreach (var (html, soll) in new[] { ("<title>Just a moment...</title><p>Bitte warten</p>", Grund.KeineLeser), ("<title>Prüfung</title><p>Bestätige, dass du kein Roboter bist.</p>", Grund.KeineLeser), ("<title>Leer</title>", Grund.Leer) })
                     Gleich((await Lies(html)).F?.Grund, soll, html);
             }),
+            ("Umleitung vom Server", async () =>
+            {
+                Robots.Bekannt["https://example.com/robots.txt"] = (new RobotsRegeln("user-agent: *\ndisallow: /zu", Browser.Name), DateTime.UtcNow);
+                var gut = await Lies("302 https://example.com/ziel", regeln: true);
+                Pruefe(gut.S?.Text == "Nach der Umleitung." && gut.S.Adresse.AbsoluteUri == "https://example.com/ziel", $"Umleitung vom Server: {gut.Zeit:0.0} s {gut.F?.Message} {gut.S?.Text}");
+                foreach (var (ziel, soll) in new[] { ("https://example.com/zu/a", Grund.Verboten), ("http://example.com/ziel", Grund.Ungesichert), ("https://192.168.178.1/", Grund.EigenesNetz), ("https://localhost/", Grund.EigenesNetz) })
+                    Gleich((await Lies("302 " + ziel, regeln: true)).F?.Grund, soll, "Umleitung vom Server auf " + ziel);
+            }),
             ("Umleitung", async () =>
             {
                 foreach (var h in new[] { "example.com", "8.8.8.8" }) Robots.Bekannt[$"https://{h}/robots.txt"] = (new RobotsRegeln("user-agent: *\ndisallow: /zu", Browser.Name), DateTime.UtcNow);
