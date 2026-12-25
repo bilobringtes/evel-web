@@ -32,8 +32,7 @@ jobs:
         timeout-minutes: 9
         run: |
           mkdir erg
-          bash windows/pruefung/angriffe/zertifikat.sh "$PWD/zert"
-          for a in namen umleitungen; do c=0; timeout 260 python windows/pruefung/angriffe/$a.py aus/pruefung/pruefung.exe zert > erg/$a.txt 2>&1 || c=$?; echo "Ende: $c" >> erg/$a.txt; done
+          c=0; timeout 420 aus/pruefung/pruefung.exe dateien $GITHUB_RUN_NUMBER > erg/dateien.txt 2>&1 || c=$?; echo "Ende: $c" >> erg/dateien.txt
           tail -n 25 erg/*.txt
       - uses: actions/upload-artifact@v4
         if: always()

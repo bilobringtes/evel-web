@@ -136,6 +136,8 @@ switch (args[0])
         }
     }
 
+    case "dateien": return await Dateiangriffe.Alle(int.Parse(args[1]));
+
     case "kaefig":
         return await Angriff.Vergleiche();
 }

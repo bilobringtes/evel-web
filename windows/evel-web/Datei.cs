@@ -147,6 +147,9 @@ static class Datei
     {
         var alles = new MemoryStream();
         await Console.OpenStandardInput().CopyToAsync(alles);
+#if PRUEFUNG
+        if (Dateiangriffe.Luege(alles.ToArray())) return;
+#endif
         var punkte = new MemoryStream();
         Roh roh;
         try { roh = Zerlege(alles.ToArray(), punkte); }
