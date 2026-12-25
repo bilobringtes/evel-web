@@ -64,6 +64,26 @@ static class Kaefig
         try { info.SetAccessControl(rechte); } catch (UnauthorizedAccessException) { }
     }
 
+    /// <summary>
+    /// Hält alle Prozesse eines Browsers zusammen. Sie kommen erst dran, wenn sonst nichts zu tun ist: Edge gibt einer Seite mehr Vorrang
+    /// als anderen Programmen, und zwei Endlosschleifen hielten so einen PC mit zwei Kernen an. Stirbt dieses Programm, sterben sie mit.
+    /// </summary>
+    public static unsafe SafeFileHandle GruppeFuerBrowser(uint browser, IEnumerable<int> helfer)
+    {
+        var job = CreateJobObjectW(0, null);
+        if (job.IsInvalid) throw new Win32Exception();
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION g = default;
+        g.Basic.LimitFlags = 0x2000 | 0x0020;
+        g.Basic.PriorityClass = 0x4000; // BELOW_NORMAL_PRIORITY_CLASS
+        if (!SetInformationJobObject(job, 9, &g, (uint)sizeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION))) throw new Win32Exception();
+        using (var p = Process.GetProcessById((int)browser)) if (!AssignProcessToJobObject(job, p.SafeHandle)) throw new Win32Exception();
+        // Was der Browser ab jetzt startet, gehört von selbst dazu. Die schon laufenden Helfer kommen einzeln dazu; ist einer inzwischen weg, fehlt nichts.
+        foreach (var h in helfer.Where(h => h != browser)) try { using var p = Process.GetProcessById(h); AssignProcessToJobObject(job, p.SafeHandle); } catch (Exception) { }
+        return job;
+    }
+
+    public static void Beende(SafeFileHandle gruppe) { TerminateJobObject(gruppe, 1); gruppe.Dispose(); }
+
     static unsafe SafeFileHandle Gruppe()
     {
         var job = CreateJobObjectW(0, null);
@@ -212,6 +232,7 @@ static class Kaefig
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern SafeFileHandle CreateJobObjectW(nint a, string? name);
     [DllImport("kernel32.dll", SetLastError = true)] static extern unsafe bool SetInformationJobObject(SafeFileHandle job, int art, void* wert, uint groesse);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateJobObject(SafeFileHandle job, uint code);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(SafeFileHandle job, SafeProcessHandle prozess);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool CreatePipe(out SafeFileHandle lesen, out SafeFileHandle schreiben, nint rechte, uint groesse);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetHandleInformation(SafeFileHandle griff, uint maske, uint wert);
     [DllImport("kernel32.dll", SetLastError = true)] static extern unsafe bool InitializeProcThreadAttributeList(nint liste, int anzahl, uint flags, nuint* groesse);

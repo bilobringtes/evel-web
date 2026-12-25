@@ -24,7 +24,7 @@ static class Browser
     public static async Task Aufgeraeumt()
     {
         // Hängt ein Browser, soll das Programm trotzdem enden.
-        try { await Task.WhenAll(offen.Keys).WaitAsync(TimeSpan.FromSeconds(15)); } catch (TimeoutException) { }
+        try { await Task.WhenAll(offen.Keys).WaitAsync(TimeSpan.FromSeconds(25)); } catch (TimeoutException) { }
     }
 
     public static async Task<Seite> Lies(string text, bool mitLinks = false, CancellationToken ende = default)
@@ -104,7 +104,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
     {
         var ordner = Directory.CreateTempSubdirectory("evel-web-").FullName;
         CoreWebView2Controller? fenster = null;
-        CoreWebView2Environment? umgebung = null;
+        Microsoft.Win32.SafeHandles.SafeFileHandle? gruppe = null;
         try
         {
             var proxy = new OeffentlicherProxy();
@@ -120,13 +120,14 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
                 "--blink-settings=imagesEnabled=false",
             ];
             Environment.SetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", null);
-            umgebung = await CoreWebView2Environment.CreateAsync(null, ordner, new CoreWebView2EnvironmentOptions(Browser.OhneSchutz ? "" : string.Join(' ', schalter))).WaitAsync(startFrist);
+            var umgebung = await CoreWebView2Environment.CreateAsync(null, ordner, new CoreWebView2EnvironmentOptions(Browser.OhneSchutz ? "" : string.Join(' ', schalter))).WaitAsync(startFrist);
             var wahl = umgebung.CreateCoreWebView2ControllerOptions();
             wahl.IsInPrivateModeEnabled = true;
             // -3 heißt: ein Fenster, das nie zu sehen ist (HWND_MESSAGE).
             fenster = await umgebung.CreateCoreWebView2ControllerAsync(new IntPtr(-3), wahl).WaitAsync(startFrist);
             fenster.Bounds = new System.Drawing.Rectangle(0, 0, 1280, 2400);
             kern = fenster.CoreWebView2;
+            gruppe = Kaefig.GruppeFuerBrowser(kern.BrowserProcessId, umgebung.GetProcessInfos().Select(p => p.ProcessId));
             ende.ThrowIfCancellationRequested();
             await Richte(umgebung);
             Oeffne(adresse.AbsoluteUri);
@@ -140,30 +141,14 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
         catch (Exception x) { fertig.TrySetException(new LeseFehler(Grund.Gescheitert, T("Der Browser ist gescheitert", "The browser failed") + $" ({x.GetType().Name}).")); }
         finally
         {
-            // Erst wenn alle Prozesse des Browsers weg sind, lässt sich der Ordner löschen. Eine Seite in einer Endlosschleife liefe sonst weiter.
-            var prozesse = new List<Process>();
-            try
-            {
-                foreach (var i in umgebung?.GetProcessInfos() ?? [])
-                    try
-                    {
-                        var p = Process.GetProcessById(i.ProcessId);
-                        // Der offene Griff hält die Nummer fest. Windows vergibt sie sonst neu, und das Beenden träfe ein fremdes Programm.
-                        _ = p.SafeHandle;
-                        if (p.ProcessName.Equals("msedgewebview2", StringComparison.OrdinalIgnoreCase)) prozesse.Add(p);
-                    }
-                    // Einer ist schon weg: Die anderen zählen trotzdem.
-                    catch (Exception x) { Melde($"{i.Kind} {i.ProcessId}: {x.Message}"); }
-            }
-            catch (Exception x) { Melde("keine Prozessliste: " + x.Message); }
             try { fenster?.Close(); } catch (Exception) { }
-            for (var i = 0; i < 20 && prozesse.Any(Laeuft); i++) await Task.Delay(50);
-            foreach (var p in prozesse.Where(Laeuft)) try { p.Kill(true); } catch (Exception x) { Melde($"{p.Id} nicht zu beenden: {x.Message}"); }
-            for (var i = 0; i < 50; i++) try { Directory.Delete(ordner, true); break; } catch (Exception x) { if (i == 49) Melde($"bleibt liegen: {ordner} noch da: {string.Join(',', prozesse.Where(Laeuft).Select(p => p.Id))} {x.Message}"); await Task.Delay(100); }
+            if (gruppe is not null) Kaefig.Beende(gruppe);
+            // Auch ein beendeter Prozess hält seine Dateien noch, bis Windows ihn ganz abgeräumt hat. Auf einem ausgelasteten PC dauert das.
+            for (var i = 0; i < 200; i++) try { Directory.Delete(ordner, true); break; } catch (Exception x) { if (i == 199) Melde($"bleibt liegen: {ordner} {x.Message}"); await Task.Delay(100); }
+            // Reste früherer Läufe, etwa nach einem Stromausfall.
+            foreach (var alt in Directory.EnumerateDirectories(Path.GetTempPath(), "evel-web-*").Where(o => Directory.GetCreationTimeUtc(o) < DateTime.UtcNow.AddHours(-1))) try { Directory.Delete(alt, true); } catch (Exception) { }
         }
     }
-
-    static bool Laeuft(Process p) { try { return !p.HasExited; } catch (Exception) { return false; } }
 
     async Task Richte(CoreWebView2Environment umgebung)
     {

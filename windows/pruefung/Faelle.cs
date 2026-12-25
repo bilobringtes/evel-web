@@ -344,16 +344,22 @@ static class Faelle
                 Gleich((await Lies("<title>Tee</title><script>setInterval(() => { document.body.innerText = Math.random() + '' }, 50)</script><p>x</p>", ende: ende.Token)).F?.Grund, Grund.Abgebrochen, "Abbruch");
             }),
         };
-        // Steht der ganze PC still, ist nicht das Programm schuld.
-        _ = Task.Factory.StartNew(() => { while (true) { var uhr = Stopwatch.StartNew(); Thread.Sleep(500); if (uhr.ElapsedMilliseconds > 3000) Console.WriteLine($"       Der PC stand {uhr.Elapsed.TotalSeconds:0} s still."); } }, TaskCreationOptions.LongRunning);
+        // Misst, wie lange ein gewöhnliches Programm auf diesem PC nicht drankommt.
+        var stillstand = 0.0;
+        _ = Task.Factory.StartNew(() => { while (true) { var uhr = Stopwatch.StartNew(); Thread.Sleep(500); stillstand = Math.Max(stillstand, uhr.Elapsed.TotalSeconds); if (uhr.ElapsedMilliseconds > 3000) Console.WriteLine($"       Der PC stand {uhr.Elapsed.TotalSeconds:0} s still."); } }, TaskCreationOptions.LongRunning);
         // Ein kurzer Vorlauf: Der allererste Start des Browsers dauert auf einem frischen PC viel länger.
         await Lies("<p>warm");
+        var frueher = Directory.CreateTempSubdirectory("evel-web-"); frueher.CreationTimeUtc = DateTime.UtcNow.AddHours(-2);
         await Parallel.ForEachAsync(tests, new ParallelOptions { MaxDegreeOfParallelism = 3 }, async (t, _) =>
         {
             var uhr = Stopwatch.StartNew();
             try { await t.Tue(); } catch (Exception e) { Pruefe(false, $"{t.Name}: {e}"); }
             Console.WriteLine($"       {t.Name} {uhr.Elapsed.TotalSeconds:0.0} s");
         });
+        // Auf jedem Kern eine Endlosschleife: Der PC muss bedienbar bleiben.
+        stillstand = 0;
+        await Task.WhenAll(Enumerable.Range(0, Environment.ProcessorCount).Select(_ => Lies("<title>Tee</title><p>Tee</p><script>setTimeout(() => { for (;;); }, 200)</script>")));
+        Pruefe(stillstand < 3, $"Endlosschleifen halten den PC {stillstand:0.0} s an"); Console.WriteLine($"       längster Stillstand bei {Environment.ProcessorCount} Endlosschleifen: {stillstand:0.0} s");
         await Browser.Aufgeraeumt();
         var rest = Directory.EnumerateDirectories(Path.GetTempPath(), "evel-web-*").ToList();
         Pruefe(rest.Count == 0, $"Zwischenordner bleiben liegen: {rest.Count}, {string.Join(" ", rest.SelectMany(o => Directory.EnumerateFiles(o, "*", SearchOption.AllDirectories).Take(6).Prepend(o)))}");
