@@ -25,6 +25,8 @@ Für PCs mit ARM-Chip `win-arm64` statt `win-x64`. Meldungen kommen auf Deutsch,
 - **Text in Bildern:** Die Texterkennung von Windows braucht mehr Rechte. Sie läuft deshalb in einem zweiten Käfig und bekommt nie die Datei, sondern nur die Bildpunkte, die der erste Käfig daraus gemacht hat. Netz und Dateien sind dort auch gesperrt, Teile der Registrierung kann er aber lesen, auch die Umgebungsvariablen des Nutzers.
 - **Rechenzeit:** Alle Prozesse des Browsers laufen mit niedrigem Vorrang und enden zusammen mit dem Lesen. Eine Seite mit Endlosschleife hält den PC nicht an. Je Seite bekommt er zusammen höchstens 2 GB Arbeitsspeicher.
 
+- **Speichern:** nur Dokumente, nie über eine Verknüpfung, mit dem Warnzeichen von Windows. Ein absichtlich langsamer Server kann das Speichern bis zu zehn Minuten hinziehen.
+
 Alles Weitere gilt wie in [SECURITY.md](../SECURITY.md) und [DATENSCHUTZ.md](../DATENSCHUTZ.md) beschrieben.
 
 ## Anders als auf dem Mac
