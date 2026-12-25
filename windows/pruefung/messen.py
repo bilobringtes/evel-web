@@ -46,3 +46,4 @@ for a in seiten:
     print(f"{t:5.1f} s  {len(re.findall(chr(92)+'w+',alles)):6} Wörter  {'unruhig ' if 'noch in Bewegung' in kopf else ''}{a}",flush=True)
 print(f"{len(zeiten)} von {len(seiten)} gelesen, Mitte {statistics.median(zeiten):.1f} s, langsamste {max(zeiten):.1f} s")
 p.stdin.close(); p.wait(20)
+sys.exit(1 if len(zeiten)<len(seiten)-3 else 0)

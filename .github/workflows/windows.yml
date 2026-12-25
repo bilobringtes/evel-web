@@ -16,7 +16,7 @@ jobs:
           - { pc: windows-2025, rid: win-x64 }
           - { pc: windows-11-arm, rid: win-arm64 }
     runs-on: ${{ matrix.pc }}
-    timeout-minutes: 15
+    timeout-minutes: 18
     env:
       # Die Prüfungen vergleichen deutsche Texte.
       EVEL_WEB_LANG: de
@@ -132,7 +132,11 @@ jobs:
       - name: Echte Seiten messen
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         timeout-minutes: 4
-        run: python windows/pruefung/messen.py aus/evel-web/evel-web.exe
+        run: |
+          python windows/pruefung/messen.py aus/evel-web/evel-web.exe
+          # Zum Vergleich: Kommt von hier aus überhaupt etwas an?
+          curl -sL -m 20 -o rki.html -w 'rki.de mit curl: %{http_code}, %{size_download} Bytes, %{time_total} s\n' https://www.rki.de/DE/Institut/institut-node.html || true
+          aus/evel-web/evel-web.exe https://www.rki.de/DE/Institut/institut-node.html | head -c 1500 || true
       - name: Gegenprobe ohne Schutz
         if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
         run: python windows/pruefung/wege.py aus/pruefung/pruefung.exe html-frei 99

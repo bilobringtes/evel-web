@@ -337,6 +337,8 @@ static class Faelle
                 Gleich((await Lies("<title>Tee</title><script>setInterval(() => { document.body.innerText = Math.random() + '' }, 50)</script><p>x</p>", ende: ende.Token)).F?.Grund, Grund.Abgebrochen, "Abbruch");
             }),
         };
+        // Steht der ganze PC still, ist nicht das Programm schuld.
+        _ = Task.Factory.StartNew(() => { while (true) { var uhr = Stopwatch.StartNew(); Thread.Sleep(500); if (uhr.ElapsedMilliseconds > 3000) Console.WriteLine($"       Der PC stand {uhr.Elapsed.TotalSeconds:0} s still."); } }, TaskCreationOptions.LongRunning);
         // Ein kurzer Vorlauf: Der allererste Start des Browsers dauert auf einem frischen PC viel länger.
         await Lies("<p>warm");
         await Parallel.ForEachAsync(tests, new ParallelOptions { MaxDegreeOfParallelism = 3 }, async (t, _) =>

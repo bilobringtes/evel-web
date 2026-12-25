@@ -21,7 +21,11 @@ static class Browser
     static readonly ConcurrentDictionary<Task, bool> offen = new();
 
     /// <summary>Alle Browser sind beendet und ihre Zwischenordner weg.</summary>
-    public static Task Aufgeraeumt() => Task.WhenAll(offen.Keys);
+    public static async Task Aufgeraeumt()
+    {
+        // Hängt ein Browser, soll das Programm trotzdem enden.
+        try { await Task.WhenAll(offen.Keys).WaitAsync(TimeSpan.FromSeconds(15)); } catch (TimeoutException) { }
+    }
 
     public static async Task<Seite> Lies(string text, bool mitLinks = false, CancellationToken ende = default)
     {
@@ -59,7 +63,10 @@ static class Browser
         faden.SetApartmentState(ApartmentState.STA);
         faden.IsBackground = true;
         faden.Start();
-        var (seite, datei) = await fertig.Task;
+        (Seite?, Uri?) ergebnis;
+        // Alles darin hat eigene Fristen. Diese gilt, falls der Browser selbst hängt.
+        try { ergebnis = await fertig.Task.WaitAsync(TimeSpan.FromSeconds(60)); } catch (TimeoutException) { throw new LeseFehler(Grund.Frist); }
+        var (seite, datei) = ergebnis;
         return seite ?? await Laden.Lies(datei!, ende);
     }
 
@@ -79,7 +86,9 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
     static readonly TimeSpan startFrist = TimeSpan.FromSeconds(30), skriptFrist = TimeSpan.FromSeconds(10), ladeFrist = TimeSpan.FromSeconds(20);
 
     CoreWebView2 kern = null!;
-    TaskCompletionSource geladen = new();
+    /// <summary>Wer darauf wartet, macht erst nach dem laufenden Ereignis weiter. Sonst schlösse er den Browser, während der noch darin steckt: Absturz.</summary>
+    static TaskCompletionSource Neu() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+    TaskCompletionSource geladen = Neu();
     /// <summary>Die nächste Adresse, die ohne neue Prüfung geöffnet werden darf.</summary>
     string? freigabe;
     Uri aktuell = adresse;
@@ -96,7 +105,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
         var ordner = Directory.CreateTempSubdirectory("evel-web-").FullName;
         CoreWebView2Controller? fenster = null;
         uint prozess = 0;
-        var beendet = new TaskCompletionSource();
+        var beendet = Neu();
         try
         {
             var proxy = new OeffentlicherProxy();
@@ -156,7 +165,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
         kern.DOMContentLoaded += (_, a) => { if (a.NavigationId == nummer) inhaltDa = true; };
         await Rufe("Page.enable", new { });
         await Rufe("Page.addScriptToEvaluateOnNewDocument", new { source = "if (window === window.top) {" + Skripte.Beobachte + "}", worldName = "evelweb" });
-        await kern.AddScriptToExecuteOnDocumentCreatedAsync("if (window === window.top) {" + Skripte.Melde + "}");
+        await kern.AddScriptToExecuteOnDocumentCreatedAsync("if (window === window.top) {" + Skripte.Melde + "}").WaitAsync(skriptFrist);
         kern.WebResourceRequested += (_, a) =>
             a.Response = html is not null && a.ResourceContext is not (CoreWebView2WebResourceContext.Media or CoreWebView2WebResourceContext.Font)
                 ? umgebung.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(html)), 200, "OK", "Content-Type: text/html; charset=utf-8")
@@ -174,7 +183,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
         kern.PermissionRequested += (_, a) => a.State = CoreWebView2PermissionState.Deny;
         kern.LaunchingExternalUriScheme += (_, a) => a.Cancel = true;
         kern.ServerCertificateErrorDetected += (_, a) => a.Action = CoreWebView2ServerCertificateErrorAction.Cancel;
-        await kern.AddScriptToExecuteOnDocumentCreatedAsync("for (const n of ['RTCPeerConnection','webkitRTCPeerConnection','WebTransport']) try { delete window[n] } catch {}");
+        await kern.AddScriptToExecuteOnDocumentCreatedAsync("for (const n of ['RTCPeerConnection','webkitRTCPeerConnection','WebTransport']) try { delete window[n] } catch {}").WaitAsync(skriptFrist);
     }
 
     // Laden
@@ -182,7 +191,10 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
     void Oeffne(string ziel)
     {
         (freigabe, nummer, inhaltDa) = (ziel, 0, false);
-        geladen = new();
+        // Wer noch auf die vorige Adresse wartet, wartet ab jetzt auf diese.
+        var vorige = geladen;
+        geladen = Neu();
+        vorige.TrySetResult();
         kern.Navigate(ziel);
     }
 
@@ -204,6 +216,8 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
     async Task Pruefe(string roh, Uri? ziel)
     {
         var warOffen = !geladen.Task.IsCompleted;
+        // Erst muss das Ereignis zu Ende sein, sonst bricht der Browser auch die neue Adresse ab.
+        await Task.Yield();
         try
         {
             if (ziel is null) throw new LeseFehler(Grund.EigenesNetz);
@@ -214,7 +228,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
         catch (LeseFehler x)
         {
             ablehnung = x;
-            if (warOffen) { if (!geladen.TrySetException(x)) (geladen = new()).SetException(x); }
+            if (warOffen) { if (!geladen.TrySetException(x)) (geladen = Neu()).SetException(x); }
         }
     }
 
