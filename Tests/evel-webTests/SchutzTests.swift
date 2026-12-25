@@ -63,4 +63,14 @@ final class SchutzTests: XCTestCase {
         XCTAssertTrue(block.contains("drei Monaten") && block.contains("Vertrag › Ende") && !block.contains("Vier Euro"), block)
         XCTAssertTrue(Ausgabe.block(seite, suche: "Raumschiff", ab: 0, laenge: 500).contains("keine Stelle"))
     }
+
+    /// Eine riesige Überschrift zählte bei jedem Abschnitt mit: Die Suche hing und fand am Ende nichts.
+    func testAHugeHeadingDoesNotStallTheSearch() {
+        let text = "# Tee " + String(repeating: "ab ", count: 3000) + String(repeating: "\n\nT", count: 3000) + "\n\nKanne steht hier."
+        let beginn = Date()
+        let stelle = Stellen.finde("Tee Kanne", in: text, laenge: 500)
+        XCTAssertLessThan(Date().timeIntervalSince(beginn), 2)
+        XCTAssertTrue(stelle?.contains("Tee ab ab") == true)
+        XCTAssertTrue(stelle?.contains("Kanne steht hier.") == true)
+    }
 }

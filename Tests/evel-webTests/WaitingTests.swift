@@ -79,6 +79,21 @@ final class WaitingTests: XCTestCase {
         }
     }
 
+    /// Die Seite füllt höchstens 500 MB, damit der Test dem Mac nicht schadet.
+    func testAPageThatFillsTheMemoryIsStopped() async throws {
+        WebPageReader.maxMemory = 250_000_000
+        defer { WebPageReader.maxMemory = Datei.speicher }
+        let fill = "let n = 0; const a = [], f = () => { if (n++ < 25) { const b = new Uint8Array(2e7); for (let i = 0; i < b.length; i += 4096) b[i] = 1; a.push(b); setTimeout(f, 20) } }; f()"
+        for script in ["new Worker(URL.createObjectURL(new Blob([`\(fill)`])))", "for (let i = 0; i < 25; i++) globalThis['a' + i] = new Uint8Array(2e7).fill(1); for (;;);"] {
+            do {
+                _ = try await WebPageReader.read(html: "<title>Tee</title><p>Tee</p><script>\(script)</script>")
+                XCTFail("gelesen: \(script)")
+            } catch { XCTAssertTrue((error as? WebPageError)?.message.contains("Arbeitsspeicher") == true, "\(error)") }
+        }
+        let page = try await WebPageReader.read(html: "<title>Tee</title><p>\(filler)</p>")
+        XCTAssertTrue(page.text.contains("acht Minuten"), page.text)
+    }
+
     /// Ohne Grenze hinge der Aufruf für immer.
     func testAnEndlessLoopIsGivenUp() async throws {
         let started = Date()

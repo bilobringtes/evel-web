@@ -37,7 +37,7 @@ Alles Weitere gilt wie in [SECURITY.md](../SECURITY.md) und [DATENSCHUTZ.md](../
 
 ## Prüfen
 
-`windows/pruefung` enthält die Prüfungen und Angriffe samt Gegenproben ohne Schutz. Sie laufen bei jedem Hochladen über `.github/workflows/windows.yml`. Die großen Angriffe (`windows/pruefung/angriffe`, präparierte Dateien) dauern länger und laufen über `angriffe.yml`, wenn die Nachricht mit „Angriff“ beginnt.
+`windows/pruefung` enthält die Prüfungen und Angriffe samt Gegenproben ohne Schutz. Sie laufen bei jedem Hochladen in den Zweig `windows` über `.github/workflows/windows.yml`. Die großen Angriffe (`windows/pruefung/angriffe`, präparierte Dateien) dauern länger und laufen über `angriffe.yml`, wenn die Nachricht mit „Angriff“ beginnt.
 
 ---
 

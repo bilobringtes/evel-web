@@ -2,13 +2,17 @@
 
 *English below.*
 
-EVEL Web liest bekannte öffentliche Webseiten und Dateien und gibt ihren Text als Markdown aus: im Terminal oder als Werkzeug für KI-Programme. Es läuft ganz auf deinem Mac, ohne Konto und ohne Server dazwischen.
+EVEL Web liest bekannte öffentliche Webseiten und Dateien und gibt ihren Text als Markdown aus: im Terminal oder als Werkzeug für KI-Programme. Es läuft ganz auf deinem Computer, ohne Konto und ohne Server dazwischen.
+
+Es gibt zwei Fassungen: für den **Mac** (auf dieser Seite beschrieben) und für **Windows** ([Anleitung und Unterschiede](windows/README.md)). Fertige Programme zum Herunterladen gibt es noch nicht, beide baust du selbst.
 
 **Was es liest:** Webseiten (auch solche, die ihren Text erst mit Skripten aufbauen), PDF, Word, Excel, PowerPoint (docx, xlsx, pptx), ältere Word-Dateien (doc, rtf), reinen Text und Text in Bildern und eingescannten PDFs. HEIC- und AVIF-Bilder liest es nicht. WebSocket ist gesperrt: Seiten, die ihren Text nur darüber bekommen, bleiben leer.
 
 **Was es nicht tut:** Es sucht nicht im Internet, meldet sich nirgends an, klickt nicht, füllt nichts aus und liest keine ganzen Websites. Es umgeht keine Sperren: Verlangt eine Seite eine Anmeldung oder einen Nachweis, dass ein Mensch liest, oder verbietet sie automatische Leser in ihrer robots.txt, wird das gemeldet.
 
-## Bauen und benutzen
+## Bauen und benutzen auf dem Mac
+
+Für Windows gilt die [eigene Anleitung](windows/README.md).
 
 Braucht macOS 14 oder neuer und Swift 6.2 oder neuer. Geprüft ist es bisher nur auf macOS 26 mit Apple-Chip und Swift 6.4.
 
@@ -36,7 +40,7 @@ claude mcp add evel-web -- /voller/pfad/zu/evel-web mcp
 
 ## Schutz
 
-- **Eigenes Netz gesperrt:** Weder eine Adresse noch eine Umleitung, ein Skript oder eine Datei erreicht Geräte im Heimnetz oder Programme auf diesem Mac.
+- **Eigenes Netz gesperrt:** Weder eine Adresse noch eine Umleitung, ein Skript oder eine Datei erreicht Geräte im Heimnetz oder Programme auf diesem Computer.
 - **Dateien im Käfig:** Fremde Dateien öffnet ein eigener Prozess ohne Netz, ohne Schreibrecht und ohne Zugriff auf deine Dateien.
 - **Fremder Text bleibt erkennbar:** Er steht in einem Rahmen mit zufälliger Kennung. Unsichtbare Zeichen werden entfernt, bekannte Sätze zum Steuern einer KI bekommen einen Warnhinweis.
 - **Geheimnisse:** Adressen, in denen erkennbar Schlüssel oder Passwörter stehen, werden nicht geöffnet. Zusätze, die erst eine Umleitung an die Adresse hängt, erscheinen nicht im Ergebnis.
@@ -59,12 +63,14 @@ Kein Schutz ist vollständig. Der Warnhinweis erkennt nur bekannte Wendungen, un
 
 ## English
 
-EVEL Web reads known public web pages and files and returns their text as Markdown, on the command line or as an MCP tool for AI programs. Everything runs on your Mac: no account, no server in between.
+EVEL Web reads known public web pages and files and returns their text as Markdown, on the command line or as an MCP tool for AI programs. Everything runs on your computer: no account, no server in between.
+
+There are two versions: one for **macOS** (described here) and one for **Windows** ([build instructions and differences](windows/README.md#english)). There are no ready-made downloads yet; you build it yourself.
 
 **Reads:** web pages (including script-built ones), PDF, Word, Excel, PowerPoint, plain text, and text in images and scanned PDFs (on-device recognition).
 **Does not:** search, log in, click, fill in forms, crawl sites, or bypass blocks. It follows robots.txt and reports refusals.
 
-Requires macOS 14+ and Swift 6.2+; tested only on macOS 26 (Apple silicon) so far. Messages are in German.
+The Mac version requires macOS 14+ and Swift 6.2+; tested only on macOS 26 (Apple silicon) so far. Messages are in German.
 
 ```bash
 swift build -c release

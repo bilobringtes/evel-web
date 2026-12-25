@@ -123,7 +123,8 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
                 "--blink-settings=imagesEnabled=false",
             ];
             Environment.SetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", null);
-            var umgebung = await CoreWebView2Environment.CreateAsync(null, ordner, new CoreWebView2EnvironmentOptions(Browser.OhneSchutz ? "" : string.Join(' ', schalter))).WaitAsync(startFrist);
+            // Absturzberichte bleiben im Zwischenordner. Sonst gingen sie an Microsoft und könnten Text der Seite enthalten.
+            var umgebung = await CoreWebView2Environment.CreateAsync(null, ordner, new CoreWebView2EnvironmentOptions(Browser.OhneSchutz ? "" : string.Join(' ', schalter)) { IsCustomCrashReportingEnabled = true }).WaitAsync(startFrist);
             var wahl = umgebung.CreateCoreWebView2ControllerOptions();
             wahl.IsInPrivateModeEnabled = true;
             Task<CoreWebView2Controller> oeffnet;
