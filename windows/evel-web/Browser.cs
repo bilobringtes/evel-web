@@ -104,8 +104,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
     {
         var ordner = Directory.CreateTempSubdirectory("evel-web-").FullName;
         CoreWebView2Controller? fenster = null;
-        uint prozess = 0;
-        var beendet = Neu();
+        CoreWebView2Environment? umgebung = null;
         try
         {
             var proxy = new OeffentlicherProxy();
@@ -121,15 +120,13 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
                 "--blink-settings=imagesEnabled=false",
             ];
             Environment.SetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", null);
-            var umgebung = await CoreWebView2Environment.CreateAsync(null, ordner, new CoreWebView2EnvironmentOptions(Browser.OhneSchutz ? "" : string.Join(' ', schalter))).WaitAsync(startFrist);
-            umgebung.BrowserProcessExited += (_, _) => beendet.TrySetResult();
+            umgebung = await CoreWebView2Environment.CreateAsync(null, ordner, new CoreWebView2EnvironmentOptions(Browser.OhneSchutz ? "" : string.Join(' ', schalter))).WaitAsync(startFrist);
             var wahl = umgebung.CreateCoreWebView2ControllerOptions();
             wahl.IsInPrivateModeEnabled = true;
             // -3 heißt: ein Fenster, das nie zu sehen ist (HWND_MESSAGE).
             fenster = await umgebung.CreateCoreWebView2ControllerAsync(new IntPtr(-3), wahl).WaitAsync(startFrist);
             fenster.Bounds = new System.Drawing.Rectangle(0, 0, 1280, 2400);
             kern = fenster.CoreWebView2;
-            prozess = kern.BrowserProcessId;
             ende.ThrowIfCancellationRequested();
             await Richte(umgebung);
             Oeffne(adresse.AbsoluteUri);
@@ -143,13 +140,17 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
         catch (Exception x) { fertig.TrySetException(new LeseFehler(Grund.Gescheitert, T("Der Browser ist gescheitert", "The browser failed") + $" ({x.GetType().Name}).")); }
         finally
         {
-            try { fenster?.Close(); } catch (Exception) { }
             // Erst wenn alle Prozesse des Browsers weg sind, lässt sich der Ordner löschen. Eine Seite in einer Endlosschleife liefe sonst weiter.
-            if (prozess != 0) try { await beendet.Task.WaitAsync(TimeSpan.FromSeconds(3)); }
-                catch (TimeoutException) { Melde($"Browser {prozess} endet nicht von selbst"); try { using var p = Process.GetProcessById((int)prozess); p.Kill(true); Melde($"beendet: {p.WaitForExit(2000)}"); } catch (Exception x) { Melde($"nicht zu beenden: {x.Message}"); } }
-            for (var i = 0; i < 50; i++) try { Directory.Delete(ordner, true); break; } catch (Exception x) { if (i == 49) Melde($"bleibt liegen: {ordner} beendet={beendet.Task.IsCompleted} {x.Message}"); await Task.Delay(100); }
+            var prozesse = new List<Process>();
+            try { foreach (var p in umgebung?.GetProcessInfos() ?? []) prozesse.Add(Process.GetProcessById(p.ProcessId)); } catch (Exception) { }
+            try { fenster?.Close(); } catch (Exception) { }
+            for (var i = 0; i < 20 && prozesse.Any(Laeuft); i++) await Task.Delay(50);
+            foreach (var p in prozesse.Where(Laeuft)) try { p.Kill(true); } catch (Exception) { }
+            for (var i = 0; i < 50; i++) try { Directory.Delete(ordner, true); break; } catch (Exception x) { if (i == 49) Melde($"bleibt liegen: {ordner} noch da: {string.Join(',', prozesse.Where(Laeuft).Select(p => p.Id))} {x.Message}"); await Task.Delay(100); }
         }
     }
+
+    static bool Laeuft(Process p) { try { return !p.HasExited; } catch (Exception) { return false; } }
 
     async Task Richte(CoreWebView2Environment umgebung)
     {
