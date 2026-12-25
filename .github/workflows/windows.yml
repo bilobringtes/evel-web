@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    if: ${{ !startsWith(github.event.head_commit.message, 'Diagnose') }}
+    if: ${{ !startsWith(github.event.head_commit.message, 'Angriff') }}
     strategy:
       fail-fast: false
       matrix:

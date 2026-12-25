@@ -29,6 +29,8 @@ static class Datei
 
     public const string Schalter = "--datei-lesen", ErkenneSchalter = "--bild-erkennen";
     const int hoechstensErkannteSeiten = 30, kante = 2600;
+    /// <summary>Mehr braucht kein ehrlicher Leser. Ein übernommener könnte sonst das Hauptprogramm mit Text überfluten.</summary>
+    const int hoechstensAngaben = 5_000_000;
 
 #if PRUEFUNG
     public static string[] FuerErkennung = ["registryRead", "lpacCom"];
@@ -100,9 +102,9 @@ static class Datei
     /// <summary>Die Antwort kann von einem übernommenen Leser stammen. Deshalb wird alles daran geprüft, bevor es weitergeht.</summary>
     static async Task<(Roh, byte[])> Oeffne(byte[] daten, CancellationToken ende)
     {
-        var a = await Sicher(Schalter, daten, [], 400_000_000, ende);
+        var a = await Sicher(Schalter, daten, [], 4 + hoechstensAngaben + (long)hoechstensErkannteSeiten * kante * kante, ende);
         var l = a.Length < 4 ? -1 : BinaryPrimitives.ReadInt32LittleEndian(a);
-        if (l < 0 || l > a.Length - 4) throw Unsicher();
+        if (l is < 0 or > hoechstensAngaben || l > a.Length - 4) throw Unsicher();
         Roh? roh;
         try { roh = JsonSerializer.Deserialize<Roh>(a.AsSpan(4, l)); } catch (JsonException) { throw Unsicher(); }
         if (roh is not { Seiten: not null, Bilder: not null } || roh.Seiten.Contains(null) || roh.Bilder.Contains(null) || !roh.IstPdf && roh.Seiten.Length != 1 && roh.Fehler == Fehler.Keiner || roh.Bilder.Length > hoechstensErkannteSeiten
@@ -123,7 +125,7 @@ static class Datei
             eingabe.Write(punkte, stelle, b.Breite * b.Hoehe);
             stelle += b.Breite * b.Hoehe;
         }
-        var a = await Sicher(ErkenneSchalter, eingabe.ToArray(), FuerErkennung, 20_000_000, ende);
+        var a = await Sicher(ErkenneSchalter, eingabe.ToArray(), FuerErkennung, hoechstensAngaben, ende);
         string[]? texte;
         try { texte = JsonSerializer.Deserialize<string[]>(a); } catch (JsonException) { texte = null; }
         // Leer heißt: Auf diesem PC ist keine Texterkennung eingerichtet, oder sie ist gescheitert.
@@ -145,6 +147,7 @@ static class Datei
     /// <summary>Datei auf der Eingabe; auf der Ausgabe die Länge der Angaben, die Angaben als JSON und die Bildpunkte.</summary>
     public static async Task ImKaefig()
     {
+        Kaefig.StirbSofort();
         var alles = new MemoryStream();
         await Console.OpenStandardInput().CopyToAsync(alles);
 #if PRUEFUNG
@@ -226,6 +229,7 @@ static class Datei
             {
                 var seite = dokument.GetPage(nummer);
                 text = Zeilen(seite.Letters).Trim();
+                text = text[..Seite.Schnitt(text, Seite.Hoechstens + 1)];
                 // Fast kein Text: vermutlich eingescannt, vielleicht mit gedruckter Seitenzahl. Dann steckt die Seite in ihrem größten Bild.
                 // shortcut: Besteht eine Seite aus mehreren Streifen oder nur aus Linien, bleibt sie leer und wird gemeldet; erweitern, wenn das oft vorkommt.
                 if (text.Length < 20 && seite.GetImages().MaxBy(b => (long)b.WidthInSamples * b.HeightInSamples) is { } bild)
@@ -234,9 +238,11 @@ static class Datei
                     else
                     {
                         var roh = bild.RawBytes.ToArray();
-                        if (!roh.AsSpan().StartsWith<byte>([0xff, 0xd8, 0xff]) && bild.TryGetPng(out var png)) roh = png;
+                        var lesbar = roh.AsSpan().StartsWith<byte>([0xff, 0xd8, 0xff]);
+                        if (!lesbar && bild.TryGetPng(out var png)) (roh, lesbar) = (png, true);
                         var vorher = punkte.Length;
-                        try { var (b, h) = Male(roh, punkte); bilder.Add(new(nummer - 1, b, h)); } catch (Exception) { punkte.SetLength(vorher); if (text == "") ausgelassen++; }
+                        // Alles andere bekommt der Bildleser von Windows nicht: Er nähme sonst auch WMF und EMF, und die bestehen aus Zeichenbefehlen.
+                        try { if (!lesbar) throw new InvalidDataException(); var (b, h) = Male(roh, punkte); bilder.Add(new(nummer - 1, b, h)); } catch (Exception) { punkte.SetLength(vorher); if (text == "") ausgelassen++; }
                     }
                 }
                 else if (text == "") ausgelassen++;
@@ -249,7 +255,7 @@ static class Datei
         if (seiten.Count == 0) return Nur(Fehler.Beschaedigt);
         string? titel = null;
         try { titel = dokument.Information.Title; } catch (Exception) { }
-        return new(titel, [.. seiten], [.. bilder], ausgelassen, true, Fehler.Keiner);
+        return new(titel?[..Seite.Schnitt(titel, 1000)], [.. seiten], [.. bilder], ausgelassen, true, Fehler.Keiner);
     }
 
     /// <summary>Macht aus einem Bild graue Punkte, aufrecht und höchstens so groß, wie die Texterkennung sie nimmt.</summary>
@@ -286,6 +292,7 @@ static class Datei
     /// <summary>Im zweiten Käfig: Bildpunkte auf der Eingabe, erkannter Text als JSON auf der Ausgabe.</summary>
     public static async Task ErkenneImKaefig()
     {
+        Kaefig.StirbSofort();
         using var ein = new BinaryReader(new BufferedStream(Console.OpenStandardInput()));
         var leser = OcrEngine.TryCreateFromUserProfileLanguages() ?? OcrEngine.AvailableRecognizerLanguages.Select(OcrEngine.TryCreateFromLanguage).FirstOrDefault(l => l is not null);
         if (leser is null) return;

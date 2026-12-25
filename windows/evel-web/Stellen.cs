@@ -32,12 +32,14 @@ static class Stellen
 
         // Überschriften zählen doppelt.
         var tfs = new List<double[]>(); var laengen = new List<double>();
+        var (pfad, imPfad) = ("", Array.Empty<string>());
         foreach (var b in bl)
         {
             var tf = new double[terme.Length];
             var koerper = Woerter(b.Text);
             foreach (var w in koerper) foreach (var (i, g) in Passend(w)) tf[i] += g;
-            foreach (var w in Woerter(b.Pfad)) foreach (var (i, g) in Passend(w)) tf[i] += 2 * g;
+            if (b.Pfad != pfad) (pfad, imPfad) = (b.Pfad, Woerter(b.Pfad));
+            foreach (var w in imPfad) foreach (var (i, g) in Passend(w)) tf[i] += 2 * g;
             tfs.Add(tf); laengen.Add(Math.Max(koerper.Length, 1));
         }
 
@@ -108,7 +110,8 @@ static class Stellen
                 {
                     Schliessen();
                     while (stapel.Count > 0 && stapel[^1].Stufe >= u.Stufe) stapel.RemoveAt(stapel.Count - 1);
-                    stapel.Add(u);
+                    // Eine riesige Überschrift zählte sonst bei jedem Abschnitt mit, und die Suche dauerte Minuten.
+                    stapel.Add((u.Stufe, u.Text[..Seite.Schnitt(u.Text, 200)]));
                     pfad = string.Join(" › ", stapel.Select(s => s.Text).Where(s => s != ""));
                 }
                 if (start >= 0 && b - start > 2000) Schliessen();

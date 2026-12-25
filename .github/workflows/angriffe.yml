@@ -1,0 +1,53 @@
+# Angriffe auf die Windows-Fassung. Läuft nur, wenn die Nachricht mit „Angriff“ beginnt: alle Teile, oder nur die, die darin genannt sind.
+name: Angriffe
+on:
+  push:
+    branches: [windows]
+permissions:
+  contents: read
+jobs:
+  angriffe:
+    if: startsWith(github.event.head_commit.message, 'Angriff')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { pc: windows-2025, rid: win-x64 }
+          - { pc: windows-11-arm, rid: win-arm64 }
+    runs-on: ${{ matrix.pc }}
+    timeout-minutes: 30
+    env:
+      EVEL_WEB_LANG: de
+      PYTHONUTF8: 1
+      WAS: ${{ github.event.head_commit.message }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Bauen
+        run: dotnet publish windows/pruefung -c Release -r ${{ matrix.rid }} --self-contained -o aus/pruefung --nologo -v q
+      - name: Angreifen
+        run: |
+          mkdir erg; schlecht=0
+          bash windows/pruefung/angriffe/zertifikat.sh "$PWD/zert"
+          # Nur für die Gegenprobe: Ohne Schutz fragt der Browser Windows selbst nach den Namen.
+          echo '127.0.0.1 gut.angriff.test heim.angriff.test' >> /c/Windows/System32/drivers/etc/hosts
+          gewollt() { case "$WAS" in *namen*|*umleitungen*|*frei*|*dateien*|*windows*|*ueberlast*) [[ "$WAS" == *"$1"* ]];; esac; }
+          laufe() { local n=$1 f=$2 c=0; shift 2; gewollt "$n" || return 0; timeout "$f" "$@" > "erg/$n.txt" 2>&1 || c=$?; echo "Ende: $c" >> "erg/$n.txt"; [ $c = 0 ] || schlecht=1; grep -v 'im Käfig:' "erg/$n.txt" | tail -n 40; }
+          p="aus/pruefung/pruefung.exe"; a="windows/pruefung/angriffe"
+          laufe namen 200 python $a/namen.py $p zert
+          laufe umleitungen 300 python $a/umleitungen.py $p zert
+          laufe frei 200 python $a/umleitungen.py $p zert frei
+          laufe windows 400 python $a/windows.py $p zert
+          laufe ueberlast 600 python $a/ueberlast.py $p zert
+          laufe dateien 420 $p dateien $GITHUB_RUN_NUMBER
+          exit $schlecht
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: erg-${{ matrix.pc }}
+          path: erg

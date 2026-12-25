@@ -43,6 +43,10 @@ static class Kaefig
         return antwort;
     }
 
+    /// <summary>Im Käfig: Bei einem Absturz sofort enden. Sonst wartet Windows auf seine Fehlermeldung, die der Käfig nicht zulässt, und das Lesen dauert bis zur Frist.</summary>
+    public static void StirbSofort() => SetErrorMode(0x8003);
+    [DllImport("kernel32.dll")] static extern uint SetErrorMode(uint art);
+
     static SecurityIdentifier Behaelter()
     {
         var hr = CreateAppContainerProfile(Kennung, "EVEL Web", "Liest fremde Dateien ohne Rechte", 0, 0, out var zeiger);
