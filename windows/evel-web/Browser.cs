@@ -93,7 +93,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
     string? freigabe;
     Uri aktuell = adresse;
     ulong nummer;
-    readonly HashSet<ulong> abgelehnt = [];
+    readonly Dictionary<ulong, TaskCompletionSource> abgelehnt = [];
     Task? pruefung;
     LeseFehler? ablehnung;
     Uri? datei;
@@ -146,7 +146,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
             try { fenster?.Close(); } catch (Exception) { }
             // Erst wenn alle Prozesse des Browsers weg sind, lässt sich der Ordner löschen. Eine Seite in einer Endlosschleife liefe sonst weiter.
             if (prozess != 0) try { await beendet.Task.WaitAsync(TimeSpan.FromSeconds(3)); }
-                catch (TimeoutException) { try { using var p = Process.GetProcessById((int)prozess); p.Kill(true); } catch (Exception) { } }
+                catch (TimeoutException) { Melde($"Browser {prozess} endet nicht von selbst"); try { using var p = Process.GetProcessById((int)prozess); p.Kill(true); Melde($"beendet: {p.WaitForExit(2000)}"); } catch (Exception x) { Melde($"nicht zu beenden: {x.Message}"); } }
             for (var i = 0; i < 50; i++) try { Directory.Delete(ordner, true); break; } catch (Exception x) { if (i == 49) Melde($"bleibt liegen: {ordner} beendet={beendet.Task.IsCompleted} {x.Message}"); await Task.Delay(100); }
         }
     }
@@ -219,20 +219,20 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
             return;
         }
         a.Cancel = true;
-        abgelehnt.Add(a.NavigationId);
-        pruefung = Pruefe(a.Uri, ziel);
+        var beendet = abgelehnt[a.NavigationId] = Neu();
+        pruefung = Pruefe(a.Uri, ziel, beendet.Task);
     }
 
-    async Task Pruefe(string roh, Uri? ziel)
+    async Task Pruefe(string roh, Uri? ziel, Task beendet)
     {
         var warOffen = !geladen.Task.IsCompleted;
-        // Erst muss das Ereignis zu Ende sein, sonst bricht der Browser auch die neue Adresse ab.
-        await Task.Yield();
         try
         {
             if (ziel is null) throw new LeseFehler(Grund.EigenesNetz);
             if (++umleitungen > 10) throw new LeseFehler(Grund.Gescheitert, T("zu viele Umleitungen.", "too many redirects."));
             await Laden.PruefeZiel(ziel, mitRegeln, ende);
+            // Erst muss der Browser den Abbruch gemeldet haben, sonst verwirft er die neue Adresse still.
+            await beendet.WaitAsync(skriptFrist, ende);
             Oeffne(roh);
         }
         catch (LeseFehler x)
@@ -246,7 +246,8 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
     void Fertig(object? _, CoreWebView2NavigationCompletedEventArgs a)
     {
         Spur($"fertig {a.NavigationId} gut={a.IsSuccess} {a.HttpStatusCode} {a.WebErrorStatus}, erwartet {nummer}");
-        if (abgelehnt.Remove(a.NavigationId) || a.NavigationId != nummer) return;
+        if (abgelehnt.Remove(a.NavigationId, out var wartet)) { wartet.TrySetResult(); return; }
+        if (a.NavigationId != nummer) return;
         if (html is not null || datei is not null) geladen.TrySetResult();
         else if (a.HttpStatusCode >= 400) geladen.TrySetException(a.HttpStatusCode switch { 401 => new LeseFehler(Grund.Anmeldung), 429 => new(Grund.KeineLeser), var s => new(Grund.Status, status: s) });
         else if (a.IsSuccess) geladen.TrySetResult();
