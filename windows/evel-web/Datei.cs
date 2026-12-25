@@ -186,8 +186,10 @@ static class Datei
     }
 
     /// <summary>Der Text einer Seite in der Reihenfolge der Datei. Viele PDFs speichern keine Leerzeichen, sondern rücken nur ein Stück weiter.</summary>
-    internal static string Zeilen(IEnumerable<Letter> buchstaben, double luecke = 0.15)
+    static string Zeilen(IEnumerable<Letter> buchstaben)
     {
+        // Gemessen an vier PDFs: Von 8 bis 18 Prozent der Schriftgröße stimmen die Wörter, bei 22 kleben enge Zeilen zusammen.
+        const double luecke = 0.15;
         var s = new StringBuilder(); Letter? vor = null; var leer = false;
         foreach (var b in buchstaben)
         {

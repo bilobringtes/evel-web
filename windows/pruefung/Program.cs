@@ -35,15 +35,6 @@ switch (args[0])
         return 0;
 
     case "regeln": return await Faelle.Regeln();
-    case "luecken":
-        foreach (var f in Directory.GetFiles(args[1], "*.pdf"))
-            using (var d = UglyToad.PdfPig.PdfDocument.Open(f))
-            {
-                foreach (var l in new[] { 0.08, 0.1, 0.12, 0.15, 0.18, 0.22 }) File.WriteAllText($"{f}.{l * 100:00}.txt", string.Join("\n\n", d.GetPages().Select(p => Datei.Zeilen(p.Letters, l))));
-                File.WriteAllText(f + ".alt.txt", string.Join("\n\n", d.GetPages().Select(p => UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor.ContentOrderTextExtractor.GetText(p))));
-            }
-        return 0;
-
     case "seiten": return await Faelle.Seiten();
     case "office": return OfficeFaelle.Alle();
     case "mcp": return await Faelle.McpEnde(args[1]);
@@ -110,7 +101,8 @@ switch (args[0])
         var scan = gemischt.Build();
         await Zeige("PDF mit Text", scan, "acht Minuten"); await Zeige("PDF eingescannt", scan, "## Seite 3\n\nKamillentee"); await Zeige("Hinweis zum Scan", scan, "auf Seite 2, 3, Fehler sind möglich");
         // Ein ungültiger Name in den Angaben darf das Lesen nicht verhindern.
-        const string inhalt = "BT /F1 24 Tf 20 100 Td (Acht Minuten) Tj ET";
+        // Und statt eines Leerzeichens nur eine schmale Lücke, wie in eng gesetzten Texten.
+        const string inhalt = "BT /F1 24 Tf 20 100 Td [(Acht) -180 (Minuten)] TJ ET";
         string[] teile = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>", "<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
             $"<</Length {inhalt.Length}>>stream\n{inhalt}\nendstream", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>", "<</Title(Tee)/A#FF(x)>>"];
         string roh = "%PDF-1.4\n", stellen = "";
