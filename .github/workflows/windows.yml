@@ -10,7 +10,7 @@ concurrency:
 jobs:
   probe:
     # „Angriff“ startet angriffe.yml, „Angriff: alles“ beides.
-    if: ${{ !startsWith(github.event.head_commit.message, 'Angriff') || startsWith(github.event.head_commit.message, 'Angriff: alles') }}
+    if: "${{ !startsWith(github.event.head_commit.message, 'Angriff') || startsWith(github.event.head_commit.message, 'Angriff: alles') }}"
     strategy:
       fail-fast: false
       matrix:
