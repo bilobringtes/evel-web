@@ -37,8 +37,14 @@ for k,h in E.items():
     fall("Teil "+k,"https://127.0.0.1:%d/a",einzeln)
 lesen=[k for k in F if not k.startswith("Laden")]; laden=[k for k in F if k.startswith("Laden")]
 erg={}
+def alle_lesen():
+    # In drei Teilen: Hinge eine Seite, sähe man es an der Zeit ihres Teils.
+    a=[]
+    for i in range(0,len(lesen),50):
+        t=time.time(); a+=web(*[G+F[k][0] for k in lesen[i:i+50]],frist=200); print("Seiten",i,"bis",min(i+50,len(lesen)),":",round(time.time()-t),"s")
+    return a
 with ThreadPoolExecutor(2) as e:
-    t=time.time(); f=e.submit(web,*[G+F[k][0] for k in lesen],frist=240); g=[(k,e.submit(web,"--laden",G+F[k][0])) for k in laden]
+    t=time.time(); f=e.submit(alle_lesen); g=[(k,e.submit(web,"--laden",G+F[k][0])) for k in laden]
     erg.update(zip(lesen,f.result()))
     for k,x in g: erg[k]=(x.result() or ["nichts"])[0]
 time.sleep(.5); da=[k for k,(w,p) in F.items() if p.tcp or p.udp]

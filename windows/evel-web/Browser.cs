@@ -146,9 +146,9 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
             fenster.Bounds = new System.Drawing.Rectangle(0, 0, 1280, 2400);
             kern = fenster.CoreWebView2;
             haupt = Process.GetProcessById((int)kern.BrowserProcessId);
-            if (gruppe is null) Melde("Gruppe erst nach dem Start");
             gruppe ??= Kaefig.GruppeFuerBrowser(kern.BrowserProcessId);
-            if (!Kaefig.Gehoert(haupt.SafeHandle, gruppe)) Melde($"Browser {haupt.Id} ist nicht in seiner Gruppe");
+            // Außerhalb der Gruppe gälten weder der niedrige Vorrang noch die Grenze für den Speicher. Dann lieber gar nicht lesen.
+            if (!Kaefig.Gehoert(haupt.SafeHandle, gruppe)) throw new InvalidOperationException();
             ende.ThrowIfCancellationRequested();
             await Richte(umgebung);
             Oeffne(adresse.AbsoluteUri);
