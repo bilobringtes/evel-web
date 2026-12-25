@@ -328,7 +328,7 @@ static class Faelle
                 {
                     var r = await Lies($"<title>Tee</title><script>location = '{ziel}'</script><p>Tee</p>", regeln: true);
                     Console.WriteLine($"       {ziel} {r.Zeit:0.0} s");
-                    Pruefe(r.F?.Grund == soll, $"Umleitung auf {ziel}: {r.F?.Message} {r.S?.Text}");
+                    Pruefe(r.F?.Grund == soll && r.Zeit < 10, $"Umleitung auf {ziel}: {r.F?.Message} {r.S?.Text}");
                 }
             }),
             ("Abbruch", async () =>

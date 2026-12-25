@@ -96,6 +96,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
         var ordner = Directory.CreateTempSubdirectory("evel-web-").FullName;
         CoreWebView2Controller? fenster = null;
         uint prozess = 0;
+        var beendet = new TaskCompletionSource();
         try
         {
             var proxy = new OeffentlicherProxy();
@@ -112,6 +113,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
             ];
             Environment.SetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", null);
             var umgebung = await CoreWebView2Environment.CreateAsync(null, ordner, new CoreWebView2EnvironmentOptions(Browser.OhneSchutz ? "" : string.Join(' ', schalter))).WaitAsync(startFrist);
+            umgebung.BrowserProcessExited += (_, _) => beendet.TrySetResult();
             var wahl = umgebung.CreateCoreWebView2ControllerOptions();
             wahl.IsInPrivateModeEnabled = true;
             // -3 heißt: ein Fenster, das nie zu sehen ist (HWND_MESSAGE).
@@ -133,9 +135,10 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
         finally
         {
             try { fenster?.Close(); } catch (Exception) { }
-            // Eine Seite in einer Endlosschleife liefe sonst weiter.
-            try { if (prozess != 0) { using var p = Process.GetProcessById((int)prozess); if (!p.WaitForExit(1000)) p.Kill(true); } } catch (Exception) { }
-            for (var i = 0; i < 20; i++) try { Directory.Delete(ordner, true); break; } catch (Exception) { await Task.Delay(100); }
+            // Erst wenn alle Prozesse des Browsers weg sind, lässt sich der Ordner löschen. Eine Seite in einer Endlosschleife liefe sonst weiter.
+            if (prozess != 0) try { await beendet.Task.WaitAsync(TimeSpan.FromSeconds(3)); }
+                catch (TimeoutException) { try { using var p = Process.GetProcessById((int)prozess); p.Kill(true); } catch (Exception) { } }
+            for (var i = 0; i < 50; i++) try { Directory.Delete(ordner, true); break; } catch (Exception) { await Task.Delay(100); }
         }
     }
 
@@ -270,6 +273,8 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
         while (true)
         {
             var stand = await Ruhe();
+            // Die Seite war nur eine Weiterleitung, und deren Ziel ist gesperrt: Text kommt nicht mehr.
+            if (ablehnung is not null && stand[1] == 0) throw ablehnung;
             // Fast leer ist meist nur ein Gerüst, das seinen Text noch holt. Steht bei ihm noch etwas aus, gelten die vier Sekunden erst ab dessen Ende.
             // Ein langes Menü zählt nicht: Es kommt auf den Text an, der am Ende herauskommt.
             gefunden = stand[1] >= 300 && stand[0] >= ruhig ? await Hole() : null;
