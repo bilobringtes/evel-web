@@ -85,6 +85,8 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
     const double ruhig = 300;
     static readonly TimeSpan startFrist = TimeSpan.FromSeconds(30), skriptFrist = TimeSpan.FromSeconds(10), ladeFrist = TimeSpan.FromSeconds(20);
 
+    static readonly SemaphoreSlim start = new(1, 1);
+
     CoreWebView2 kern = null!;
     /// <summary>Wer darauf wartet, macht erst nach dem laufenden Ereignis weiter. Sonst schlösse er den Browser, während der noch darin steckt: Absturz.</summary>
     static TaskCompletionSource Neu() => new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -123,11 +125,26 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
             var umgebung = await CoreWebView2Environment.CreateAsync(null, ordner, new CoreWebView2EnvironmentOptions(Browser.OhneSchutz ? "" : string.Join(' ', schalter))).WaitAsync(startFrist);
             var wahl = umgebung.CreateCoreWebView2ControllerOptions();
             wahl.IsInPrivateModeEnabled = true;
-            // -3 heißt: ein Fenster, das nie zu sehen ist (HWND_MESSAGE).
-            fenster = await umgebung.CreateCoreWebView2ControllerAsync(new IntPtr(-3), wahl).WaitAsync(startFrist);
+            Task<CoreWebView2Controller> oeffnet;
+            // Einer nach dem anderen: So ist der neue Browser immer der eigene.
+            await start.WaitAsync(startFrist, ende);
+            try
+            {
+                var vorher = Kaefig.LaufendeBrowser();
+                // -3 heißt: ein Fenster, das nie zu sehen ist (HWND_MESSAGE).
+                oeffnet = umgebung.CreateCoreWebView2ControllerAsync(new IntPtr(-3), wahl);
+                gruppe = await Task.Run(() =>
+                {
+                    for (var uhr = Stopwatch.StartNew(); !oeffnet.IsCompleted && uhr.Elapsed < startFrist; Thread.Sleep(1))
+                        if (Kaefig.LaufendeBrowser().Except(vorher).FirstOrDefault() is > 0 and var neu) return Kaefig.GruppeFuerBrowser(neu);
+                    return null;
+                });
+            }
+            finally { start.Release(); }
+            fenster = await oeffnet.WaitAsync(startFrist);
             fenster.Bounds = new System.Drawing.Rectangle(0, 0, 1280, 2400);
             kern = fenster.CoreWebView2;
-            gruppe = Kaefig.GruppeFuerBrowser(kern.BrowserProcessId);
+            gruppe ??= Kaefig.GruppeFuerBrowser(kern.BrowserProcessId);
             ende.ThrowIfCancellationRequested();
             await Richte(umgebung);
             Oeffne(adresse.AbsoluteUri);

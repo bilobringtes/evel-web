@@ -67,6 +67,7 @@ static class Kaefig
     /// <summary>
     /// Hält alle Prozesse eines Browsers zusammen. Sie kommen erst dran, wenn sonst nichts zu tun ist: Edge gibt einer Seite mehr Vorrang
     /// als anderen Programmen, und zwei Endlosschleifen hielten so einen PC mit zwei Kernen an. Stirbt dieses Programm, sterben sie mit.
+    /// Muss geschehen, bevor der Browser Helfer startet: Die erben die Gruppe, lassen sich nachträglich aber nicht mehr aufnehmen.
     /// </summary>
     public static unsafe SafeFileHandle GruppeFuerBrowser(uint browser)
     {
@@ -76,26 +77,21 @@ static class Kaefig
         g.Basic.LimitFlags = 0x2000 | 0x0020;
         g.Basic.PriorityClass = 0x4000; // BELOW_NORMAL_PRIORITY_CLASS
         if (!SetInformationJobObject(job, 9, &g, (uint)sizeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION))) throw new Win32Exception();
-        Dazu(browser);
-        // Was der Browser ab jetzt startet, gehört von selbst dazu. Was er schon gestartet hat, nennt nur Windows vollständig, nicht seine eigene Liste.
+        using var p = OpenProcess(0x0101, false, browser);
+        if (!AssignProcessToJobObject(job, p)) throw new Win32Exception();
+        return job;
+    }
+
+    /// <summary>Alle Browser, die dieses Programm gestartet hat.</summary>
+    public static unsafe HashSet<uint> LaufendeBrowser()
+    {
+        var gefunden = new HashSet<uint>();
         var alle = CreateToolhelp32Snapshot(2, 0);
         if (alle == -1) throw new Win32Exception();
         PROCESSENTRY32W e = default; e.dwSize = (uint)sizeof(PROCESSENTRY32W);
-        try { for (var da = Process32FirstW(alle, &e); da; da = Process32NextW(alle, &e)) if (e.th32ParentProcessID == browser && new string(e.szExeFile).Equals("msedgewebview2.exe", StringComparison.OrdinalIgnoreCase)) Dazu(e.th32ProcessID); }
+        try { for (var da = Process32FirstW(alle, &e); da; da = Process32NextW(alle, &e)) if (e.th32ParentProcessID == Environment.ProcessId && new string(e.szExeFile).Equals("msedgewebview2.exe", StringComparison.OrdinalIgnoreCase)) gefunden.Add(e.th32ProcessID); }
         finally { CloseHandle(alle); }
-        return job;
-
-        void Dazu(uint nummer)
-        {
-            using var p = OpenProcess(0x0101, false, nummer);
-            if (AssignProcessToJobObject(job, p)) return;
-            var x = new Win32Exception();
-#if PRUEFUNG
-            Console.WriteLine($"       {nummer} nicht in der Gruppe: {x.Message}");
-#endif
-            // Ein Helfer darf inzwischen beendet sein, der Browser selbst nicht.
-            if (nummer == browser) throw x;
-        }
+        return gefunden;
     }
 
     public static void Beende(SafeFileHandle gruppe) { TerminateJobObject(gruppe, 1); gruppe.Dispose(); }
