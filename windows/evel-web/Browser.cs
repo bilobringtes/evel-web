@@ -107,6 +107,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
         var ordner = Directory.CreateTempSubdirectory("evel-web-").FullName;
         CoreWebView2Controller? fenster = null;
         Microsoft.Win32.SafeHandles.SafeFileHandle? gruppe = null;
+        Process? haupt = null;
         try
         {
             var proxy = new OeffentlicherProxy();
@@ -144,7 +145,10 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
             fenster = await oeffnet.WaitAsync(startFrist);
             fenster.Bounds = new System.Drawing.Rectangle(0, 0, 1280, 2400);
             kern = fenster.CoreWebView2;
+            haupt = Process.GetProcessById((int)kern.BrowserProcessId);
+            if (gruppe is null) Melde("Gruppe erst nach dem Start");
             gruppe ??= Kaefig.GruppeFuerBrowser(kern.BrowserProcessId);
+            if (!Kaefig.Gehoert(haupt.SafeHandle, gruppe)) Melde($"Browser {haupt.Id} ist nicht in seiner Gruppe");
             ende.ThrowIfCancellationRequested();
             await Richte(umgebung);
             Oeffne(adresse.AbsoluteUri);
@@ -160,6 +164,8 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
         {
             try { fenster?.Close(); } catch (Exception) { }
             if (gruppe is not null) Kaefig.Beende(gruppe);
+            // Erst wenn er tot ist, legt er den Ordner nicht mehr neu an.
+            if (haupt is not null) using (haupt) try { if (!haupt.WaitForExit(3000)) { Melde($"Browser {haupt.Id} lebt noch"); haupt.Kill(); haupt.WaitForExit(3000); } } catch (Exception) { }
             // Auch ein beendeter Prozess hält seine Dateien noch, bis Windows ihn ganz abgeräumt hat. Auf einem ausgelasteten PC dauert das.
             for (var i = 0; i < 600; i++) try { Directory.Delete(ordner, true); break; } catch (Exception x) { if (i == 599) Melde($"bleibt liegen: {ordner} {x.Message}"); await Task.Delay(100); }
             // Reste früherer Läufe, etwa nach einem Stromausfall.

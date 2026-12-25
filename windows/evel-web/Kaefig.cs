@@ -121,6 +121,9 @@ static class Kaefig
         return SetInformationJobObject(job, 9, &g, (uint)sizeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION));
     }
 
+    public static bool Gehoert(SafeProcessHandle prozess, SafeFileHandle gruppe) => IsProcessInJob(prozess, gruppe, out var drin) ? drin : throw new Win32Exception();
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool IsProcessInJob(SafeProcessHandle prozess, SafeFileHandle gruppe, out bool drin);
+
     public static void Beende(SafeFileHandle gruppe)
     {
         // Auch das Sterben braucht Rechenzeit. Mit niedrigem Vorrang zöge es sich auf einem ausgelasteten PC hin.

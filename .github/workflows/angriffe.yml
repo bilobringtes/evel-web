@@ -44,7 +44,7 @@ jobs:
           laufe umleitungen 300 python $a/umleitungen.py $p zert
           laufe frei 200 python $a/umleitungen.py $p zert frei
           # Nur auf Wunsch: Bleibt nach vielen Seiten etwas liegen?
-          case "$WAS" in *zwischenordner*) for i in 1 2 3 4 5 6 7; do timeout 150 $p seiten > "erg/seiten$i.txt" 2>&1 || schlecht=1; grep -E 'aufgeräumt|FEHLER|gehalten|Browser:|bleibt' "erg/seiten$i.txt" || true; done; exit $schlecht;; esac
+          case "$WAS" in *zwischenordner*) for i in 1 2 3 4 5 6 7 8 9; do timeout 150 $p seiten > "erg/seiten$i.txt" 2>&1 || schlecht=1; grep -E 'aufgeräumt|FEHLER|gehalten|Browser|Gruppe|bleibt' "erg/seiten$i.txt" || true; done; exit $schlecht;; esac
           laufe windows 400 python $a/windows.py $p zert
           laufe ueberlast 600 python $a/ueberlast.py $p zert
           laufe dateien 420 $p dateien $GITHUB_RUN_NUMBER
