@@ -127,7 +127,7 @@ sealed class Leser(Uri adresse, bool mitLinks, string? html, bool mitRegeln, Can
             fenster = await umgebung.CreateCoreWebView2ControllerAsync(new IntPtr(-3), wahl).WaitAsync(startFrist);
             fenster.Bounds = new System.Drawing.Rectangle(0, 0, 1280, 2400);
             kern = fenster.CoreWebView2;
-            gruppe = Kaefig.GruppeFuerBrowser(kern.BrowserProcessId, umgebung.GetProcessInfos().Select(p => p.ProcessId));
+            gruppe = Kaefig.GruppeFuerBrowser(kern.BrowserProcessId);
             ende.ThrowIfCancellationRequested();
             await Richte(umgebung);
             Oeffne(adresse.AbsoluteUri);
