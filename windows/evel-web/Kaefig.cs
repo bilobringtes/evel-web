@@ -12,9 +12,8 @@ namespace EvelWeb;
 static class Kaefig
 {
     const string Kennung = "EvelWeb.Dateileser";
-    const int HoechstensAntwort = 20_000_000;
 
-    public static async Task<byte[]> Laufe(string argumente, byte[] eingabe, TimeSpan frist, params string[] rechte)
+    public static async Task<byte[]> Laufe(string argumente, byte[] eingabe, TimeSpan frist, string[]? rechte = null, long hoechstens = 20_000_000, CancellationToken ende = default)
     {
         var programm = Environment.ProcessPath!;
         var sid = Behaelter();
@@ -24,20 +23,22 @@ static class Kaefig
         Rohr(out var wirLesen, out var kindSchreibt, kindErbtLesen: false);
         using var schreiben = new FileStream(wirSchreiben, FileAccess.Write);
         using var lesen = new FileStream(wirLesen, FileAccess.Read);
-        using var kind = Starte(programm, argumente, sid, gruppe, kindLiest, kindSchreibt, rechte);
+        using var kind = Starte(programm, argumente, sid, gruppe, kindLiest, kindSchreibt, rechte ?? []);
         kindLiest.Dispose();
         kindSchreibt.Dispose();
-        using var uhr = new CancellationTokenSource(frist);
+        using var uhr = CancellationTokenSource.CreateLinkedTokenSource(ende);
+        uhr.CancelAfter(frist);
         // Endet die Frist, stirbt der Käfig mit allem, was darin läuft.
         using var _ = uhr.Token.Register(() => TerminateJobObject(gruppe, 1));
         var hinein = Task.Run(() => { try { schreiben.Write(eingabe); schreiben.Dispose(); } catch (IOException) { } });
         var antwort = await Task.Run(() =>
         {
             var alles = new MemoryStream(); var b = new byte[65_536]; int n;
-            while ((n = lesen.Read(b)) > 0) { alles.Write(b, 0, n); if (alles.Length > HoechstensAntwort) { TerminateJobObject(gruppe, 1); throw new IOException("zu viel"); } }
+            while ((n = lesen.Read(b)) > 0) { alles.Write(b, 0, n); if (alles.Length > hoechstens) { TerminateJobObject(gruppe, 1); throw new IOException("zu viel"); } }
             return alles.ToArray();
         });
         await hinein;
+        ende.ThrowIfCancellationRequested();
         if (uhr.IsCancellationRequested) throw new TimeoutException();
         return antwort;
     }
@@ -56,9 +57,11 @@ static class Kaefig
         var info = new DirectoryInfo(ordner);
         var rechte = info.GetAccessControl(AccessControlSections.Access);
         foreach (FileSystemAccessRule r in rechte.GetAccessRules(true, true, typeof(SecurityIdentifier)))
-            if (r.IdentityReference.Equals(sid) && r.FileSystemRights.HasFlag(FileSystemRights.ReadAndExecute)) return;
+            // S-1-15-2-2 heißt „jeder Käfig“. Für installierte Programme hat Windows das schon so eingestellt.
+            if ((r.IdentityReference.Equals(sid) || r.IdentityReference.Value == "S-1-15-2-2") && r.FileSystemRights.HasFlag(FileSystemRights.ReadAndExecute)) return;
         rechte.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.ReadAndExecute, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
-        info.SetAccessControl(rechte);
+        // Darf dieser Nutzer das nicht ändern, scheitert gleich der Start, und die Datei bleibt zu.
+        try { info.SetAccessControl(rechte); } catch (UnauthorizedAccessException) { }
     }
 
     static unsafe SafeFileHandle Gruppe()
@@ -90,7 +93,7 @@ static class Kaefig
         sid.GetBinaryForm(sidBytes, 0);
         // Nur das Nötigste: In der Umgebung anderer Programme stehen oft Schlüssel.
         // LOCALAPPDATA, TEMP und TMP verlangt Windows; es biegt sie auf den leeren Ordner des Käfigs um.
-        var umgebung = "DOTNET_EnableDiagnostics=0\0" + string.Concat(new[] { "LOCALAPPDATA", "SystemRoot", "TEMP", "TMP", "windir" }.Select(n => $"{n}={Environment.GetEnvironmentVariable(n)}\0")) + "\0";
+        var umgebung = "DOTNET_EnableDiagnostics=0\0DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1\0EVEL_WEB_LANG=" + Sprache.Kuerzel + "\0" + string.Concat(new[] { "LOCALAPPDATA", "SystemRoot", "TEMP", "TMP", "windir" }.Select(n => $"{n}={Environment.GetEnvironmentVariable(n)}\0")) + "\0";
         nuint groesse = 0;
         InitializeProcThreadAttributeList(0, 6, 0, &groesse);
         var liste = (nint)NativeMemory.Alloc(groesse);

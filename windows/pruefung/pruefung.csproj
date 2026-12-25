@@ -11,12 +11,12 @@
     <NoWarn>$(NoWarn);MSB3277</NoWarn>
     <UseWindowsForms>true</UseWindowsForms>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <InvariantGlobalization>true</InvariantGlobalization>
     <DefineConstants>$(DefineConstants);PRUEFUNG</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../evel-web/*.cs" Exclude="../evel-web/Program.cs" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
+    <None Include="proben/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -9,23 +9,30 @@ using UglyToad.PdfPig.Writer;
 
 Console.OutputEncoding = Encoding.UTF8;
 var fehler = 0;
-if (Environment.GetEnvironmentVariable("EVEL_RECHTE") is { } r) Datei.FuerBilder = r.Split(',', StringSplitOptions.RemoveEmptyEntries);
+if (Environment.GetEnvironmentVariable("EVEL_RECHTE") is { } r) Datei.FuerErkennung = r.Split(',', StringSplitOptions.RemoveEmptyEntries);
 void Pruefe(bool gut, string was) { Console.WriteLine($"{(gut ? "gut   " : "FEHLER")} {was}"); if (!gut) fehler++; }
 
 switch (args[0])
 {
     case Datei.Schalter: await Datei.ImKaefig(); return 0;
+    case Datei.ErkenneSchalter: await Datei.ErkenneImKaefig(); return 0;
     case Angriff.Schalter: Angriff.Laufe(args[1..]); return 0;
 
     case "html" or "html-frei":
         Browser.OhneSchutz = args[0] == "html-frei";
         try
         {
-            var (titel, text) = await Browser.Lies(new Uri("https://example.com/seite"), File.ReadAllText(args[1]));
-            Console.WriteLine($"{titel} | {text.ReplaceLineEndings(" ")}");
+            var s = await Browser.LiesHtml(File.ReadAllText(args[1]));
+            Console.WriteLine($"{s.Titel} | {s.Text.ReplaceLineEndings(" ")}");
         }
         catch (Exception e) { Console.WriteLine("FEHLER " + e.Message.ReplaceLineEndings(" ")); }
+        await Browser.Aufgeraeumt();
         return 0;
+
+    case "regeln": return await Faelle.Regeln();
+    case "seiten": return await Faelle.Seiten();
+    case "office": return OfficeFaelle.Alle();
+    case "mcp": return await Faelle.McpEnde(args[1]);
 
     case "adressen":
         foreach (var (a, erwartet) in new[] { ("127.0.0.1", false), ("10.1.2.3", false), ("172.16.0.1", false), ("172.32.0.1", true), ("192.168.178.1", false), ("169.254.169.254", false),
@@ -77,20 +84,43 @@ switch (args[0])
             var m = new MemoryStream(); bild.Save(m, art);
             await Zeige(art.ToString(), m.ToArray(), "Kamillentee");
         }
-        await Zeige("Müll", Encoding.UTF8.GetBytes("das ist nichts"), null);
-        await Zeige("kaputtes PDF", "%PDF-1.7 kaputt"u8.ToArray(), null);
-        await Zeige("leer", [], null);
+        // Eine Seite mit Text und eine eingescannte.
+        var gemischt = new PdfDocumentBuilder();
+        gemischt.AddPage(595, 842).AddText("Datenblatt: 150 ml, acht Minuten und mehr", 20, new(50, 700), gemischt.AddStandard14Font(UglyToad.PdfPig.Fonts.Standard14Fonts.Standard14Font.Helvetica));
+        foreach (var format in new[] { ImageFormat.Png, ImageFormat.Jpeg })
+        {
+            var m = new MemoryStream(); bild.Save(m, format);
+            var blatt = gemischt.AddPage(595, 842); var platz = new UglyToad.PdfPig.Core.PdfRectangle(0, 700, 595, 819);
+            if (format == ImageFormat.Png) blatt.AddPng(m.ToArray(), platz); else blatt.AddJpeg(m.ToArray(), platz);
+        }
+        var scan = gemischt.Build();
+        await Zeige("PDF mit Text", scan, "acht Minuten"); await Zeige("PDF eingescannt", scan, "## Seite 3\n\nKamillentee"); await Zeige("Hinweis zum Scan", scan, "auf Seite 2, 3, Fehler sind möglich");
+        // Ein ungültiger Name in den Angaben darf das Lesen nicht verhindern.
+        const string inhalt = "BT /F1 24 Tf 20 100 Td (Acht Minuten) Tj ET";
+        string[] teile = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>", "<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+            $"<</Length {inhalt.Length}>>stream\n{inhalt}\nendstream", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>", "<</Title(Tee)/A#FF(x)>>"];
+        string roh = "%PDF-1.4\n", stellen = "";
+        for (var i = 0; i < teile.Length; i++) { stellen += $"{roh.Length:0000000000} 00000 n \n"; roh += $"{i + 1} 0 obj\n{teile[i]}\nendobj\n"; }
+        roh += $"xref\n0 7\n0000000000 65535 f \n{stellen}trailer<</Size 7/Root 1 0 R/Info 6 0 R>>\nstartxref\n{roh.Length}\n%%EOF";
+        await Zeige("PDF mit falschen Angaben", Encoding.ASCII.GetBytes(roh), "Tee ¦ ## Seite 1\n\nAcht Minuten");
+        byte[] Probe(string name) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "proben", name));
+        foreach (var name in new[] { "tee.doc", "tee.docx", "tee.rtf" }) await Zeige(name, Probe(name), "Grüner Tee zieht zwei Minuten, Kosten: 5 € – „fein“.");
+        await Zeige("Word", OfficeFaelle.Beispiel("docx"), "Mein Titel ¦ # Haupttitel"); await Zeige("Excel", OfficeFaelle.Beispiel("xlsx"), "| 2025-01-01 | Fett und normal | WAHR |"); await Zeige("PowerPoint", OfficeFaelle.Beispiel("pptx"), "Notizen: Sprechernotiz eins");
+        await Zeige("Text", Encoding.UTF8.GetBytes("Äpfel;Birnen"), "Äpfel;Birnen");
+        await Zeige("PDF mit Passwort", Probe("gesperrt.pdf"), null, "Passwort");
+        await Zeige("kaputtes PDF", "%PDF-1.7 kaputt"u8.ToArray(), null, "beschädigt"); await Zeige("kaputtes Office", "PK\u0003\u0004 kaputt"u8.ToArray(), null, "beschädigt");
+        await Zeige("kaputtes Bild", [0x89, 0x50, 0x4e, 0x47, 1, 2, 3], null, "beschädigt"); await Zeige("WebP", "RIFF1234WEBPVP8 "u8.ToArray(), null, "WebP"); await Zeige("Programm", [0x4d, 0x5a, 0x90, 0], null, "Dateiformat");
+        await Zeige("leer", [], null, "Dateiformat");
         return fehler;
 
-        async Task Zeige(string name, byte[] daten, string? erwartet)
+        async Task Zeige(string name, byte[] daten, string? erwartet, string? meldung = null)
         {
             var uhr = Stopwatch.StartNew();
-            try
-            {
-                var i = await Datei.Abgeschottet(daten);
-                Pruefe(erwartet is null ? i.Fehler is not null : i.Text.Contains(erwartet), $"{name} {uhr.ElapsedMilliseconds} ms: {string.Concat((i.Fehler ?? i.Text).ReplaceLineEndings(" ").Take(200))}");
-            }
-            catch (Exception e) { Pruefe(false, $"{name}: {e}"); }
+            string text;
+            try { var d = await Datei.Lies(daten); text = $"{d.Titel} ¦ {d.Text} ¦ {string.Join(" ", d.Hinweise)}"; }
+            catch (LeseFehler e) { text = "Meldung: " + e.Message; }
+            catch (Exception e) { text = "Absturz: " + e; }
+            Pruefe(erwartet is null ? text.StartsWith("Meldung: ", StringComparison.Ordinal) && text.Contains(meldung!) : text.Contains(erwartet), $"{name} {uhr.ElapsedMilliseconds} ms: {string.Concat(text.ReplaceLineEndings(" ").Take(260))}");
         }
     }
 

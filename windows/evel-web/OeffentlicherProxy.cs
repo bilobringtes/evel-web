@@ -35,6 +35,7 @@ sealed class OeffentlicherProxy
                 await Antwort(von, "403 Forbidden");
                 return;
             }
+            if (Adressen.IstSpaeher(teile[1][..doppelpunkt])) { await Antwort(von, "403 Forbidden"); return; }
             var adressen = await Adressen.Oeffentliche(teile[1][..doppelpunkt]);
             if (adressen is not { Length: > 0 }) { await Antwort(von, adressen is null ? "502 Bad Gateway" : "403 Forbidden"); return; }
             using var ziel = new TcpClient();

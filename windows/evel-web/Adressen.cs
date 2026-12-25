@@ -7,6 +7,29 @@ namespace EvelWeb;
 /// <summary>Welche Adressen öffentlich sind. Dieselben Regeln wie auf dem Mac (WebAddress in WebPageReader.swift).</summary>
 static class Adressen
 {
+    /// <summary>"beispiel.de" und "http://…" werden zur gesicherten Adresse. Null: keine Internetadresse, oder sie enthält Zugangsdaten.</summary>
+    public static Uri? Normal(string text)
+    {
+        text = text.Trim();
+        if (!text.Contains("://")) text = "https://" + text;
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var a) || a.Scheme is not ("http" or "https") || a.UserInfo != "" || a.Host == "") return null;
+        return a.Scheme == "https" ? a : new UriBuilder(a) { Scheme = "https", Port = a.IsDefaultPort ? -1 : a.Port }.Uri;
+    }
+
+    /// <summary>Die Adresse, wenn sie geöffnet werden darf.</summary>
+    public static async Task<Uri> Geprueft(string text)
+    {
+        var a = Normal(text) ?? throw new LeseFehler(Grund.KeineAdresse);
+        if (Schutz.VerraetGeheimnis(a)) throw new LeseFehler(Grund.Geheimnis);
+        await Laden.Pruefe(a.IdnHost);
+        return a;
+    }
+
+    /// <summary>Verbreitete Werbe- und Spähdienste. Ohne sie lädt eine Seite schneller, und niemand sieht das Lesen mit.</summary>
+    static readonly string[] spaeher = ["doubleclick.net", "googlesyndication.com", "googletagmanager.com", "google-analytics.com", "facebook.net", "criteo.com",
+        "taboola.com", "outbrain.com", "adnxs.com", "hotjar.com", "clarity.ms", "amazon-adsystem.com"];
+    public static bool IstSpaeher(string name) => spaeher.Any(s => name.Equals(s, StringComparison.OrdinalIgnoreCase) || name.EndsWith("." + s, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Alle Adressen des Namens, wenn ALLE öffentlich sind. Leer: eigenes Netz. Null: Den Namen gibt es nicht.</summary>
     public static async Task<IPAddress[]?> Oeffentliche(string name)
     {
