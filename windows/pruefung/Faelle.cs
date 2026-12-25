@@ -299,7 +299,7 @@ static class Faelle
                 var r = await Lies($"<title>Tee</title><p id=a>Start</p>{takt}<script>let n = 0; each(100, () => {{ document.getElementById('a').innerText = 'Zähler ' + (n++) }})</script>");
                 Pruefe(r.S is { Unruhig: true } s && s.Text.Contains("Zähler") && r.Zeit is > 3.5 and < 12, $"ständige Änderung: {r.Zeit:0.0} s, {r.S?.Unruhig}, {r.S?.Text} {r.F?.Message}");
             }),
-            ("ohne Skripte", async () => { var r = await Lies($"<title>Tee</title><p>{fuell}</p>"); Pruefe(r.S is { Unruhig: false } && r.Zeit < 6, $"ohne Skripte: {r.Zeit:0.0} s {r.F?.Message}"); }),
+            ("ohne Skripte", async () => { var r = await Lies($"<title>Tee</title><p>{fuell}</p>"); Pruefe(r.S is { Unruhig: false }, $"ohne Skripte: {r.Zeit:0.0} s {r.F?.Message}"); }),
             ("später Text", async () => { var r = await Lies($"<title>Tee</title><div id=a>Kurz</div><script>setTimeout(() => {{ {Setze("Später da. " + fuell)} }}, 800)</script>"); Pruefe(r.S?.Text.StartsWith("Später da.", StringComparison.Ordinal) == true, "später Text: " + r.S?.Text); }),
             ("Zeitgeber von sechs Sekunden", async () => { var r = await Lies($"<title>Tee</title><div id=a>Anmelden</div><script>setTimeout(() => {{ {Setze(fuell)} }}, 6000)</script>"); Pruefe(r.S is { Unruhig: false } s && s.Text.Contains("acht Minuten"), $"Zeitgeber: {r.S?.Text} {r.S?.Unruhig}"); }),
             ("langes Menü", async () => { var r = await Lies($"<title>Tee</title><nav>{fuell}</nav><div id=a>Kurz</div><script>setTimeout(() => {{ {Setze("Inhalt. " + fuell)} }}, 6000)</script>"); Pruefe(r.S?.Text.Contains("Inhalt.") == true, "langes Menü verdeckt den fehlenden Inhalt: " + r.S?.Text); }),
@@ -348,7 +348,7 @@ static class Faelle
         await Browser.Aufgeraeumt();
         var rest = Directory.EnumerateDirectories(Path.GetTempPath(), "evel-web-*").ToList();
         Pruefe(rest.Count == 0, $"Zwischenordner bleiben liegen: {rest.Count}, {string.Join(" ", rest.SelectMany(o => Directory.EnumerateFiles(o, "*", SearchOption.AllDirectories).Take(6).Prepend(o)))}");
-        for (var i = 0; i < 4; i++) { var r = await Lies($"<title>Tee</title><p>{fuell}</p>"); Console.WriteLine($"       eine Seite allein: {r.Zeit:0.00} s"); }
+        for (var i = 0; i < 4; i++) { var r = await Lies($"<title>Tee</title><p>{fuell}</p>"); Pruefe(r.S is not null && r.Zeit < 5, "eine Seite allein ist zu langsam"); Console.WriteLine($"       eine Seite allein: {r.Zeit:0.00} s"); }
         return Pruefer.Ende("Seiten im Browser");
     }
 }
