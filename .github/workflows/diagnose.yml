@@ -31,7 +31,8 @@ jobs:
         run: |
           mkdir d | Out-Null
           Start-Process pwsh -ArgumentList '-NoProfile','-File','windows/pruefung/beobachte.ps1' -WindowStyle Hidden
-          Start-Process pwsh -ArgumentList '-NoProfile','-Command','1..4 | % { "Runde $_ $(Get-Date -Format HH:mm:ss)"; aus/pruefung/pruefung.exe seiten } *>&1 | % { "$(Get-Date -Format HH:mm:ss) $_" } | Out-File -Encoding utf8 d/seiten.txt; "x" > fertig' -WindowStyle Hidden
+          Start-Process pwsh -ArgumentList '-NoProfile','-File','windows/pruefung/runden.ps1' -WindowStyle Hidden
+          Start-Sleep 12; Get-Content d/seiten.txt; if ((Get-Content d/seiten.txt).Count -lt 2) { exit 1 }
       - run: for i in $(seq 14); do [ -f fertig ] && break; sleep 1; done
       - uses: actions/upload-artifact@v4
         with: { name: "01-${{ matrix.pc }}", path: d, retention-days: 1 }
